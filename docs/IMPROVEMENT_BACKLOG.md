@@ -87,13 +87,13 @@
 - **证据**：`settings-tab.ts:934-946` 只重置 settings；确认文案说"全部设置…回到初始状态"。
 - **影响**：轻微；用户可能误以为历史记录也清了。
 - **方案**：文案补一句"撤销历史保留"，或提供清空选项。
-- **状态**：待处理
+- **状态**：已处理（0.3.0）。文案明确「撤销历史保留」；同时修复确认文案承诺清空判断缓存但代码未清的问题（现在会调用 `clearCache()`）。
 
 ## ISS-013（P3，设计改进）删除类识别依赖 key=F 或 label 含"删除/delete"
 - **证据**：`rules.ts:46-53`。
 - **影响**：用户自建删除类（如 key="X"、label="垃圾"）时 F 类处置不生效，被判删除的笔记会照常移动。
 - **方案**：设置页为「删除类」提供显式选择（一个下拉），`resolveDeletionKey` 优先读显式配置。属配置语义增强，需迁移方案。
-- **状态**：待处理
+- **状态**：已处理（0.3.0）。新增显式设置 `deletionCategoryKey`（设置 → 自动分流 → 删除类分类），`resolveDeletionKey` 只认显式配置；旧数据按旧启发式迁移一次。未配置或所选分类停用时，设置页显示警告且路由时弹出 Notice 显式提醒，不静默放行也不静默拦截。
 
 ## ISS-014（P3，设计改进）缺单篇豁免机制
 - **证据**：对标 Auto Note Mover 的 frontmatter 单篇禁用（`AutoNoteMover: disable`），本插件无对应能力（调研见 docs/TECHNICAL_REFERENCES.md TR-03）。
@@ -105,7 +105,7 @@
 - **证据**：`router.ts` moveFile 用 `名字 1.md` 后缀自动改名，不提示用户；Auto Note Mover 同场景选择警告并中止。
 - **影响**：用户可能不知道笔记被改了名，日后搜索原名找不到。
 - **方案**：移动结果 basename 变化时 Notice 提示"已改名为 X 以免冲突"。
-- **状态**：待处理
+- **状态**：已处理（0.3.0）。同名冲突时弹出选择框：覆盖（原文件移到回收站）/ 保留两者并改名 / 取消；改名或覆盖都会显示 Notice，改名还写进判断块。
 
 ## ISS-016（P3，设计改进）`undo()` 内容回写已改 `vault.process`（原子写）
 - **证据**：官方自检清单推荐后台编辑用 `Vault.process`（TR-02）。
@@ -121,13 +121,13 @@
 - **证据**：官方 obsidian.d.ts `addStatusBarItem` 注明 "Not available on mobile."（TR-05 已一手核实）；`isDesktopOnly: false` 且 `src/` 无任何 `Platform.isMobile*` 分支。建议模式的「接受」入口在手机上完全不可见。
 - **影响**：移动端用户只能走命令面板/右键菜单，但插件未在文档或界面内说明，易被当成功能缺失。
 - **方案**：①`Platform.isMobileApp` 时以 Notice/命令提示替代状态栏入口；②README 移动端体验说明；③`emulateMobile` 自测清单。
-- **状态**：部分处理（2026-11-02）。①已实施：移动端不创建状态栏项，接受/撤销降级为**带按钮的常驻 Notice**（`new Notice(DocumentFragment)` + `mod-cta` 按钮），只用 1.5.0 就有的 API，不用 `messageEl`（1.8.7+）。②③未做：README 移动端说明与真机自测清单待补。
+- **状态**：部分处理。①已实施且 0.3.0 修复：移动端不创建状态栏项，接受/撤销降级为**带按钮的常驻 Notice**，且不再受「状态栏」开关影响。②③未做：README 移动端说明与真机自测清单待补。
 
 ## ISS-019（P3，文档）网络使用披露缺"独立声明段"格式
 - **证据**：README 的端点/计费/发送范围散在 About 与 Known limitations 两节；《Developer policies》要求 README 有明确的网络使用声明（列出远程服务、原因、发送内容）。
 - **影响**：审核可能要求补充；现状信息其实齐全，只是格式不合惯例。
 - **方案**：README/README.en 增加「网络使用 / Network usage」小节，把端点、发送内容、不发送内容、关闭方式汇总到一处。
-- **状态**：待处理
+- **状态**：已处理（0.3.0）。README.md / README.en.md 增加独立的「网络使用 / Network usage」表格：远程服务、目的、发出什么、不发出什么、怎么关闭。
 
 ## ISS-020（P3，工程对齐）构建/工程结构与 sample-plugin 现状有差距
 - **证据**：TR-05 A4 对照（2026-10 sample-plugin）：esbuild target es2018 vs 推荐 es2018→es2021、`builtin-modules` 包 vs `node:module` builtinModules、无 eslint-plugin-obsidianmd、无 version-bump 脚本、tsconfig 非全 strict。

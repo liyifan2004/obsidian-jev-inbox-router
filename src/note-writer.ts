@@ -7,6 +7,8 @@ export interface BlockMeta {
 	moved: boolean;
 	/** 没有移动时的原因 */
 	blockedReason?: string;
+	/** 因同名冲突改名后的文件名 */
+	renamedTo?: string;
 }
 
 export interface FrontmatterField {
@@ -79,6 +81,9 @@ function buildItems(
 					.join(" · "),
 			})
 		);
+	}
+	if (meta.renamedTo) {
+		items.push(t("blockRenamedConflict", { name: meta.renamedTo }));
 	}
 	if (meta.blockedReason) {
 		items.push(t("blockBlockedReason", { reason: meta.blockedReason }));

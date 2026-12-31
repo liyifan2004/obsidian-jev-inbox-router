@@ -5,21 +5,20 @@ import {
 	PluginSettingTab,
 	Setting,
 	setIcon,
-	requireApiVersion,
 } from "obsidian";
 import { DEFAULT_CATEGORIES, DEFAULT_SETTINGS, JEV_ENDPOINT, MAX_CATEGORIES } from "./constants";
 import { t } from "./i18n";
 import { JevError } from "./jev-client";
-import { ConfirmModal } from "./modals";
+import { confirmAction } from "./modals";
 import { ORGANIZATION_PRESETS, presetById, remapPresetKeys } from "./presets";
+import { resolveDeletionKey } from "./rules";
 import {
-	createDeclarativeSink,
+	addSettingRow,
+	createSettingsBuilder,
 	deepCopy,
-	createImperativeSink,
-	sectionHeading,
 	SECTION_KEYS,
 } from "./settings-definitions";
-import type { RowSink } from "./settings-definitions";
+import type { SettingsBuilder } from "./settings-definitions";
 import type { SettingDefinitionItem } from "obsidian";
 import type { CategoryConfig, JevSettings } from "./types";
 import type { PresetDefinition } from "./presets";
@@ -57,42 +56,22 @@ export class JevSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * 声明式设置定义（Obsidian 1.13+）。
+	 * 声明式设置定义（Obsidian 1.13+，本插件最低支持版本）。
 	 *
-	 * 1.13+ 由 Obsidian 自己渲染这些定义，并把每一项登记进**设置搜索**
-	 * （用户在设置里搜「分类」「阈值」能直接定位到本插件）。
-	 * 没有它，本插件的设置在 1.13+ 的搜索里**完全不出现** ——
-	 * Obsidian 商店审查把这条列为 Warning。
-	 *
-	 * 与旧版路径的关系：**跑的是同一批节实现**（都经过 {@link RowSink}），
-	 * 所以不会出现「1.13+ 有、旧版没有」的不一致。
-	 * 见 src/settings-definitions.ts 的说明。
-	 *
-	 * 商店审查的两条硬约束在这里落地：
-	 *   - 分组标题不含插件名（`sectionHeading` 的注释）
-	 *   - 不用 `createEl("h2"/"h3")` 造标题（声明式由 Obsidian 渲染分组标题）
+	 * Obsidian 自己渲染这些定义，并把每一项登记进**设置搜索**。
+	 * 分组标题不含插件名、不用 `createEl("h2"/"h3")` 造标题——
+	 * 商店审查的两条硬约束在这里落地。
 	 */
 	getSettingDefinitions(): SettingDefinitionItem[] {
-		const sink = createDeclarativeSink();
+		const sink = createSettingsBuilder();
 
-		// 命令式路径的 `renderImperative()` 做两件这里也必须做的事：
-		//
-		// 1. **同步草稿与文件夹列表**。`this.draft` 与 `this.folders` 是
-		//    命令式渲染的输入；声明式路径的 render 回调同样要读它们。
-		//    此前只有 renderImperative() 赋值，1.13+ 上这两个字段
-		//    一直是构造时的初值 —— 分类卡片里的「目标文件夹」下拉框
-		//    因此只剩一个空选项，用户选不了任何真实文件夹。
-		// 2. **给容器加 `jev-settings` 类**。CSS 里的 `.jev-settings …`
-		//    规则（平板断点下的堆叠布局、控件宽度）全都以这个类为前提；
-		//    1.13+ 上没有它，响应式布局整个失效。
+		// 同步草稿与文件夹列表：分类卡片的「目标文件夹」下拉框要拿到真实文件夹；
+		// 给容器加 `jev-settings` 类，CSS 的响应式规则以这个类为前提。
 		this.draft = this.plugin.settings;
 		this.folders = this.plugin.router.getAllFolders();
 		this.containerEl.addClass("jev-settings");
 
-		// 3. **开场说明**。命令式路径在第一行之前有一段 `jev-intro`
-		//    （说明 JEV 只做分类与投递、不改写内容）。
-		//    1.13+ 上没有它 —— 用户看不到这段定位说明，
-		//    而它正是设置页要回答的第一个问题（这插件会动我的内容吗）。
+		// 开场说明：说明 JEV 只做分类与投递、不改写内容。
 		sink.topBlock(
 			"settingsIntro",
 			(root) => {
@@ -129,91 +108,24 @@ export class JevSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * 旧版命令式渲染入口（Obsidian 1.5.0–1.12）。
-	 *
-	 * 1.13+ 一旦 {@link getSettingDefinitions} 返回非空数组，Obsidian 就完全绕过
-	 * 这个方法，改为按声明式定义渲染并把每一项登记进「设置搜索」。
-	 * 两条路径共存、不会重复渲染。
-	 *
-	 * 方法体放在 {@link renderImperative} 里，是为了让刷新路径可以重画而不必
-	 * 调用 `this.display()` —— `display()` 在 1.13+ 的类型定义里标了 `@deprecated`，
-	 * 而官方 eslint 插件禁止用屏蔽注释压掉这条告警
-	 * （`eslint-comments/no-restricted-disable`）。
-	 * 官方规则 `obsidianmd/settings-tab/require-display` 也要求在
-	 * minAppVersion < 1.13.0 时保留 display() —— 本插件的 minAppVersion 是 1.5.0。
-	 *
-	 * 与同 fleet 的 obsidian-folio、obsidian-media-speed-enhancer 同一套模式。
-	 */
-	display(): void {
-		this.renderImperative();
-	}
-
-	/**
 	 * 重画设置页。
 	 *
-	 * 两条渲染路径要用不同的调用：
-	 *   - Obsidian 1.13+：声明式树由框架持有，重调 `display()` 不生效，
-	 *     必须用官方刷新 API `update()`。
-	 *   - Obsidian 1.13 以下：命令式渲染器就是渲染器本身，得重跑。
-	 *
-	 * `requireApiVersion` 是 Obsidian 官方的运行时特性探测，
-	 * 即使构建时的类型定义更旧也能正确判断。
+	 * 声明式树由框架持有，用官方 `this.update()` 刷新。
+	 * 刷新会重建整页，所以先记下滚动位置、下一帧还原，
+	 * 避免改一个分类的去向后整页跳回顶部。
 	 */
 	private refresh(): void {
-		if (requireApiVersion("1.13.0")) {
-			this.update();
+		const scrollTop = this.containerEl.scrollTop;
+		this.update();
+		const restore = (): void => {
+			this.containerEl.scrollTop = scrollTop;
+		};
+		const win = typeof activeWindow !== "undefined" ? activeWindow : window;
+		if (typeof win.requestAnimationFrame === "function") {
+			win.requestAnimationFrame(restore);
 		} else {
-			this.renderImperative();
+			window.setTimeout(restore, 0);
 		}
-	}
-
-	/**
-	 * 命令式渲染本体（Obsidian 1.5.0–1.12）。
-	 *
-	 * 与声明式路径**共用同一批节实现**（都经过 {@link RowSink}），
-	 * 所以不会出现「1.13+ 有、旧版没有」的不一致。
-	 */
-	private renderImperative(): void {
-		const { containerEl } = this;
-		this.draft = this.plugin.settings;
-		this.folders = this.plugin.router.getAllFolders();
-		containerEl.empty();
-		containerEl.addClass("jev-settings");
-
-		const sink = createImperativeSink(containerEl);
-
-		// 开场说明走 sink.block —— 与声明式路径同一个块名，
-		// 两条路径的行集合才能对上（双轨一致性断言依赖这一点）。
-		sink.block("settingsIntro", (root) => {
-			root.createEl("p", {
-				cls: "jev-intro",
-				text: t("settingsIntro"),
-			});
-		});
-
-		// 分组标题：命令式路径下没有声明式的 group 概念，
-		// 所以自己用 setHeading() 画一条。标题文本来自同一个 sectionHeading()，
-		// 两边一致。
-		new Setting(containerEl).setName(sectionHeading(SECTION_KEYS.api)).setHeading();
-		this.renderApiSection(sink);
-
-		new Setting(containerEl).setName(sectionHeading(SECTION_KEYS.organization)).setHeading();
-		this.renderOrganizationSection(sink);
-
-		new Setting(containerEl).setName(sectionHeading(SECTION_KEYS.categories)).setHeading();
-		this.renderCategorySection(sink);
-
-		new Setting(containerEl).setName(sectionHeading(SECTION_KEYS.auto)).setHeading();
-		this.renderAutoSection(sink);
-
-		new Setting(containerEl).setName(sectionHeading(SECTION_KEYS.block)).setHeading();
-		this.renderBlockSection(sink);
-
-		new Setting(containerEl).setName(sectionHeading(SECTION_KEYS.statusBar)).setHeading();
-		this.renderStatusSection(sink);
-
-		new Setting(containerEl).setName(sectionHeading(SECTION_KEYS.maintenance)).setHeading();
-		this.renderMaintenanceSection(sink);
 	}
 
 	private async commit(): Promise<void> {
@@ -243,11 +155,11 @@ export class JevSettingTab extends PluginSettingTab {
 	}
 
 	// ------------------------------------------------------------- JEV 接口
-	private renderApiSection(sink: RowSink): void {
+	private renderApiSection(sink: SettingsBuilder): void {
 		sink.row("API Key", t("apiKeyDesc"), (setting) => {
 			setting.addText((text) => {
 				text.inputEl.type = "password";
-				text.inputEl.addClass("text-input", "jev-wide-input");
+				text.inputEl.addClass("text-input", "jev-wide-input", "jev-api-input");
 				text.setPlaceholder(t("apiKeyPlaceholder"))
 					.setValue(this.draft.apiKey)
 					.onChange(async (v) => {
@@ -259,7 +171,7 @@ export class JevSettingTab extends PluginSettingTab {
 
 		sink.row(t("settingEndpoint"), t("endpointDesc", { endpoint: JEV_ENDPOINT }), (setting) => {
 			setting.addText((text) => {
-				text.inputEl.addClass("text-input");
+				text.inputEl.addClass("text-input", "jev-api-input");
 				text.setPlaceholder(JEV_ENDPOINT)
 					.setValue(this.draft.apiUrl)
 					.onChange(async (v) => {
@@ -271,7 +183,7 @@ export class JevSettingTab extends PluginSettingTab {
 
 		sink.row(t("settingModel"), t("modelDesc"), (setting) => {
 			setting.addText((text) => {
-				text.inputEl.addClass("text-input");
+				text.inputEl.addClass("text-input", "jev-api-input");
 				text.setPlaceholder("jev-latest")
 					.setValue(this.draft.model)
 					.onChange(async (v) => {
@@ -287,6 +199,10 @@ export class JevSettingTab extends PluginSettingTab {
 					b.setDisabled(true).setButtonText(t("btnTesting"));
 					try {
 						const enabled = this.draft.categories.filter((c) => c.enabled);
+						if (enabled.length < 2) {
+							new Notice(t("testFewCategories"), 6000);
+							return;
+						}
 						const decision = await this.plugin
 							.getClient()
 							.classify(
@@ -308,9 +224,6 @@ export class JevSettingTab extends PluginSettingTab {
 							}),
 							8000
 						);
-						if (enabled.length < 2) {
-							new Notice(t("testFewCategories"), 6000);
-						}
 					} catch (error) {
 						const message = error instanceof JevError ? error.message : String(error);
 						new Notice(t("testFailed", { message }), 12000);
@@ -323,7 +236,7 @@ export class JevSettingTab extends PluginSettingTab {
 	}
 
 	// ------------------------------------------------------------- 组织方式
-	private renderOrganizationSection(sink: RowSink): void {
+	private renderOrganizationSection(sink: SettingsBuilder): void {
 		sink.block("presetList", (root) => {
 			root.createEl("p", {
 				cls: "jev-hint",
@@ -345,11 +258,11 @@ export class JevSettingTab extends PluginSettingTab {
 				const dot = row.createSpan({ cls: "jev-dot jev-ink" });
 				dot.style.setProperty("--jev-cat", preset.categories[0]?.color ?? "#7F8C99");
 
-				const main = row.createSpan({ cls: "jev-preset-main" });
-				main.createSpan({ cls: "jev-preset-name", text: preset.name });
-				main.createSpan({ cls: "jev-preset-desc", text: preset.description });
-
-				const meta = row.createSpan({
+				// 标题与元信息同一行（space-between），描述独占下一行
+				const content = row.createSpan({ cls: "jev-preset-content" });
+				const head = content.createSpan({ cls: "jev-preset-head" });
+				head.createSpan({ cls: "jev-preset-name", text: preset.name });
+				const meta = head.createSpan({
 					cls: "jev-preset-meta",
 					text: t("presetMeta", { count: preset.categories.length, folder: preset.inboxFolder }),
 				});
@@ -359,6 +272,12 @@ export class JevSettingTab extends PluginSettingTab {
 						.map((c) => `${c.key} ${c.label} → ${c.folder || t("vaultRoot")}`)
 						.join("\n")
 				);
+				content.createSpan({ cls: "jev-preset-desc", text: preset.description });
+
+				if (selected) {
+					const check = row.createSpan({ cls: "jev-preset-check", text: "✓" });
+					check.setAttribute("aria-hidden", "true");
+				}
 
 				row.addEventListener("click", () => {
 					this.selectedPresetId = preset.id;
@@ -386,6 +305,11 @@ export class JevSettingTab extends PluginSettingTab {
 					toggle.toggleEl.setAttribute("title", t("ariaCreateFolders"));
 					return toggle;
 				});
+			// 开关配可见文字标签（此前只有 aria-label / tooltip）
+			setting.controlEl.createSpan({
+				cls: "jev-inline-label",
+				text: t("ariaCreateFolders"),
+			});
 		});
 
 		// ---- 应用（本节唯一 CTA）+ 还原 ----
@@ -449,7 +373,7 @@ export class JevSettingTab extends PluginSettingTab {
 		}
 		lines.push(t("applyIndexLine", { folder: preset.inboxFolder }));
 
-		new ConfirmModal(this.app, {
+		confirmAction(this.app, {
 			title: replace
 				? t("applyConfirmTitleReplace", { name: preset.name })
 				: t("applyConfirmTitleAppend", { name: preset.name }),
@@ -487,7 +411,7 @@ export class JevSettingTab extends PluginSettingTab {
 						: t("noticePresetAppended", { name: preset.name })
 				);
 			},
-		}).open();
+		});
 	}
 
 	/** 预建预设的文件夹：已存在则跳过；单个失败只提示，不中断整体应用 */
@@ -509,7 +433,7 @@ export class JevSettingTab extends PluginSettingTab {
 	private confirmRestorePrevious(): void {
 		const snapshot = this.draft.previousCategories;
 		if (!snapshot || snapshot.length === 0) return;
-		new ConfirmModal(this.app, {
+		confirmAction(this.app, {
 			title: t("restorePreviousTitle"),
 			body: t("restorePreviousBody", {
 				snapshot: snapshot.length,
@@ -523,11 +447,11 @@ export class JevSettingTab extends PluginSettingTab {
 				this.refresh();
 				new Notice(t("noticeRestored"));
 			},
-		}).open();
+		});
 	}
 
 	// --------------------------------------------------------- 分类与去向
-	private renderCategorySection(sink: RowSink): void {
+	private renderCategorySection(sink: SettingsBuilder): void {
 		sink.block("categoryList", (root) => {
 			root.createEl("p", {
 				cls: "jev-hint",
@@ -582,7 +506,7 @@ export class JevSettingTab extends PluginSettingTab {
 	}
 
 	private confirmResetCategories(): void {
-		new ConfirmModal(this.app, {
+		confirmAction(this.app, {
 			title: t("resetCategoriesTitle"),
 			body: t("resetCategoriesBody"),
 			confirmText: t("confirmResetCategories"),
@@ -593,11 +517,11 @@ export class JevSettingTab extends PluginSettingTab {
 				this.refresh();
 				new Notice(t("noticeResetCategories"));
 			},
-		}).open();
+		});
 	}
 
 	private confirmResetNames(): void {
-		new ConfirmModal(this.app, {
+		confirmAction(this.app, {
 			title: t("resetNamesTitle"),
 			body: t("resetNamesBody"),
 			confirmText: t("confirmResetNames"),
@@ -614,7 +538,7 @@ export class JevSettingTab extends PluginSettingTab {
 				this.refresh();
 				new Notice(t("noticeResetNames"));
 			},
-		}).open();
+		});
 	}
 
 	private renderCategoryCard(wrap: HTMLElement, cat: CategoryConfig, index: number): void {
@@ -683,6 +607,7 @@ export class JevSettingTab extends PluginSettingTab {
 
 		// 启用开关：Obsidian 原生外观，键盘可达
 		const toggleWrap = head.createDiv({ cls: "checkbox-container" });
+		if (cat.enabled) toggleWrap.addClass("is-enabled");
 		const toggleId = `jev-cat-toggle-${cat.key}`;
 		const toggle = toggleWrap.createEl("input", {
 			attr: {
@@ -692,9 +617,15 @@ export class JevSettingTab extends PluginSettingTab {
 			},
 		});
 		toggle.checked = cat.enabled;
+		// 点容器任意位置都切换（原生 checkbox 被样式隐藏，只有左侧 16px 可命中）
+		toggleWrap.addEventListener("click", (event) => {
+			if (event.target !== toggle) toggle.click();
+		});
 		// 同上：DOM 事件监听器不消费 Promise，用 void 显式标注。
 		toggle.addEventListener("change", () => {
 			cat.enabled = toggle.checked;
+			// Obsidian 开关的视觉状态类：缺它时滑块永远显示为关
+			toggleWrap.toggleClass("is-enabled", cat.enabled);
 			// 只切换禁用类，避免重渲染导致焦点丢失；颜色由 CSS 接管
 			card.toggleClass("is-disabled", !cat.enabled);
 			// 启用时补回 inline 颜色，禁用时移除让它回落到中性默认色
@@ -714,12 +645,8 @@ export class JevSettingTab extends PluginSettingTab {
 		const body = card.createDiv({ cls: "jev-cat-body" });
 		body.setAttribute("id", bodyId);
 
-		// 展开区里的每一项都是标准设置行。用命令式 sink 画：
-		// 这一段只在「分类卡片」内部出现，声明式路径下同样是自定义块，
-		// 不参与声明式的行定义。
-		const bodySink = createImperativeSink(body);
-
-		bodySink.row(t("settingTargetFolder"), t("targetFolderDesc"), (setting) => {
+		// 展开区里的每一项都是标准 Setting 行（自定义块内部的局部行）。
+		addSettingRow(body, t("settingTargetFolder"), t("targetFolderDesc"), (setting) => {
 			setting.addDropdown((d) => {
 				d.addOptions(folderOptions(cat.folder, this.folders));
 				d.setValue(cat.folder);
@@ -731,7 +658,7 @@ export class JevSettingTab extends PluginSettingTab {
 			});
 		});
 
-		bodySink.row(t("settingCriteria"), t("criteriaDesc"), (setting) => {
+		addSettingRow(body, t("settingCriteria"), t("criteriaDesc"), (setting) => {
 			setting.addTextArea((text) => {
 				text.inputEl.rows = 3;
 				text.inputEl.addClass("text-input", "jev-wide-input");
@@ -742,7 +669,7 @@ export class JevSettingTab extends PluginSettingTab {
 			});
 		});
 
-		bodySink.row(t("settingShortName"), t("shortNameDesc"), (setting) => {
+		addSettingRow(body, t("settingShortName"), t("shortNameDesc"), (setting) => {
 			setting.addText((text) => {
 				text.inputEl.addClass("text-input");
 				text.setValue(cat.short).onChange(async (v) => {
@@ -752,7 +679,7 @@ export class JevSettingTab extends PluginSettingTab {
 			});
 		});
 
-		bodySink.row(t("settingTag"), t("tagDesc"), (setting) => {
+		addSettingRow(body, t("settingTag"), t("tagDesc"), (setting) => {
 			setting.addText((text) => {
 				text.inputEl.addClass("text-input");
 				text.setValue(cat.tag).onChange(async (v) => {
@@ -763,7 +690,7 @@ export class JevSettingTab extends PluginSettingTab {
 		});
 
 		let hexEl: HTMLElement | null = null;
-		bodySink.row(t("settingColor"), t("colorDesc"), (setting) => {
+		addSettingRow(body, t("settingColor"), t("colorDesc"), (setting) => {
 			setting
 				.addText((text) => {
 					text.inputEl.type = "color";
@@ -816,17 +743,41 @@ export class JevSettingTab extends PluginSettingTab {
 							new Notice(t("noticeMinCategories"));
 							return;
 						}
-						this.draft.categories.splice(index, 1);
-						this.expanded.delete(cat.key);
-						await this.commit();
-						this.refresh();
+						const target = this.draft.categories[index];
+						if (!target) return;
+						confirmAction(this.app, {
+							title: t("deleteCategoryTitle"),
+							body: t("deleteCategoryBody", {
+								key: target.key,
+								label: target.label,
+								folder: target.folder || t("vaultRoot"),
+							}),
+							confirmText: t("confirmDeleteCategory"),
+							onConfirm: async () => {
+								const at = this.draft.categories.indexOf(target);
+								if (at === -1) return;
+								this.draft.categories.splice(at, 1);
+								if (this.draft.deletionCategoryKey === target.key) {
+									this.draft.deletionCategoryKey = null;
+								}
+								this.expanded.delete(target.key);
+								await this.commit();
+								this.refresh();
+								new Notice(
+									t("noticeCategoryDeleted", {
+										key: target.key,
+										label: target.label,
+									})
+								);
+							},
+						});
 					})
 			);
 		});
 	}
 
 	// ------------------------------------------------------------ 自动分流
-	private renderAutoSection(sink: RowSink): void {
+	private renderAutoSection(sink: SettingsBuilder): void {
 		sink.row(t("settingMoveOnJudge"), t("moveOnJudgeDesc"), (setting) => {
 			setting.addToggle((toggle) =>
 				toggle.setValue(this.draft.moveOnJudge).onChange(async (v) => {
@@ -943,6 +894,32 @@ export class JevSettingTab extends PluginSettingTab {
 			);
 		});
 
+		sink.row(
+			t("settingDeletionCategory"),
+			resolveDeletionKey(this.draft) === null
+				? t("deletionCategoryDescNone")
+				: t("deletionCategoryDesc"),
+			(setting) => {
+				setting.addDropdown((d) => {
+					const options: Record<string, string> = {
+						"": t("optionDeletionCategoryNone"),
+					};
+					for (const c of this.draft.categories) {
+						if (!c.enabled) continue;
+						options[c.key] = `${c.key} ${c.label}`;
+					}
+					const current = this.draft.deletionCategoryKey ?? "";
+					d.addOptions(options);
+					d.setValue(current in options ? current : "");
+					d.onChange(async (v) => {
+						this.draft.deletionCategoryKey = v === "" ? null : v;
+						await this.commit();
+						this.refresh();
+					});
+				});
+			}
+		);
+
 		sink.row(t("settingDeletion"), t("deletionDesc"), (setting) => {
 			setting.addDropdown((d) =>
 				d
@@ -961,7 +938,7 @@ export class JevSettingTab extends PluginSettingTab {
 	}
 
 	// -------------------------------------------------------- 判断信息块
-	private renderBlockSection(sink: RowSink): void {
+	private renderBlockSection(sink: SettingsBuilder): void {
 		sink.row(t("settingBlockEnabled"), t("blockEnabledDesc"), (setting) => {
 			setting.addToggle((toggle) =>
 				toggle.setValue(this.draft.blockEnabled).onChange(async (v) => {
@@ -1019,7 +996,7 @@ export class JevSettingTab extends PluginSettingTab {
 	}
 
 	// ------------------------------------------------------------- 状态栏
-	private renderStatusSection(sink: RowSink): void {
+	private renderStatusSection(sink: SettingsBuilder): void {
 		sink.row(t("settingStatusBar"), t("statusBarDesc"), (setting) => {
 			setting.addToggle((toggle) =>
 				toggle.setValue(this.draft.statusBarEnabled).onChange(async (v) => {
@@ -1046,7 +1023,7 @@ export class JevSettingTab extends PluginSettingTab {
 	}
 
 	// ---------------------------------------------------------- 缓存与重置
-	private renderMaintenanceSection(sink: RowSink): void {
+	private renderMaintenanceSection(sink: SettingsBuilder): void {
 		sink.row(t("settingCacheMinutes"), t("cacheDesc"), (setting) => {
 			setting.addText((text) => {
 				text.inputEl.addClass("text-input");
@@ -1067,7 +1044,7 @@ export class JevSettingTab extends PluginSettingTab {
 	}
 
 	private confirmClearCache(): void {
-		new ConfirmModal(this.app, {
+		confirmAction(this.app, {
 			title: t("clearCacheTitle"),
 			body: t("clearCacheBody", { count: this.plugin.cacheSize() }),
 			confirmText: t("confirmClearCacheBtn"),
@@ -1076,20 +1053,21 @@ export class JevSettingTab extends PluginSettingTab {
 				new Notice(t("noticeCacheCleared"));
 				this.refresh();
 			},
-		}).open();
+		});
 	}
 
 	private confirmRestoreAll(): void {
-		new ConfirmModal(this.app, {
+		confirmAction(this.app, {
 			title: t("restoreAllTitle"),
 			body: t("restoreAllBody"),
 			confirmText: t("confirmRestoreAllBtn"),
 			onConfirm: async () => {
 				this.draft = deepCopy(DEFAULT_SETTINGS);
 				await this.commit();
+				this.plugin.clearCache();
 				this.refresh();
 				new Notice(t("noticeAllRestored"));
 			},
-		}).open();
+		});
 	}
 }

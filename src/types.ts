@@ -81,6 +81,11 @@ export interface JevSettings {
 	lowValueEnabled: boolean;
 	/** F 类处置方式 */
 	deletionHandling: DeletionHandling;
+	/**
+	 * 显式指定的「删除类」分类 key（null = 未指定）。
+	 * 只有这个分类会被 deletionHandling 安全闸识别，不再按 key/label 猜测。
+	 */
+	deletionCategoryKey: string | null;
 
 	/** 是否写入判断块 */
 	blockEnabled: boolean;

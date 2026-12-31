@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BLOCK_END, BLOCK_START, MAX_CONTENT_CHARS } from "../src/constants";
 import { t } from "../src/i18n";
 import { JevClient } from "../src/jev-client";
-import { InboxRouter, type RouterHost } from "../src/router";
+import { InboxRouter, type MoveConflictChoice, type RouterHost } from "../src/router";
 import type { CacheEntry, JevSettings, UndoEntry } from "../src/types";
 import { FakeVault, parseFrontmatter } from "./helpers/fake-vault";
 import { makeDecision, makeSettings } from "./helpers/fixtures";
@@ -59,8 +59,20 @@ class TestHost implements RouterHost {
 	readonly cache = new Map<string, CacheEntry>();
 	readonly undos: UndoEntry[] = [];
 	selfWrites = 0;
+	conflictCalls: string[] = [];
+	deletionWarnings = 0;
+	conflictChoice: MoveConflictChoice = "rename";
 
 	constructor(public settings: JevSettings, public client: JevClient) {}
+
+	resolveMoveConflict(_file: unknown, conflictPath: string): Promise<MoveConflictChoice> {
+		this.conflictCalls.push(conflictPath);
+		return Promise.resolve(this.conflictChoice);
+	}
+
+	notifyDeletionCategoryMissing(): void {
+		this.deletionWarnings += 1;
+	}
 
 	getSettings(): JevSettings {
 		return this.settings;
@@ -98,6 +110,7 @@ function setup(options: {
 	valueScore?: number;
 	files?: Record<string, string>;
 	folders?: string[];
+	conflictChoice?: MoveConflictChoice;
 }) {
 	const vault = new FakeVault();
 	vault.seed(options.files ?? { "Inbox/随手记.md": "明天上午十点跟张总过路线图" }, options.folders);
@@ -108,6 +121,7 @@ function setup(options: {
 		{ retryBaseMs: 0, maxAttempts: 1 }
 	);
 	const host = new TestHost(settings, client);
+	if (options.conflictChoice) host.conflictChoice = options.conflictChoice;
 	const app = { vault, fileManager: vault.fileManager } as unknown as App;
 	const router = new InboxRouter(app, host);
 	const captured = installClassifier({
@@ -299,6 +313,65 @@ describe("route：被判为「应该删除」时的处置", () => {
 		expect(vault.has("Inbox/随手记.md")).toBe(true);
 		expect(vault.text("Inbox/随手记.md")).toContain(BLOCK_START);
 	});
+
+	it("显式配置的自建删除类（非 F、标签不含删除）同样受安全闸保护（ISS-013）", async () => {
+		const base = makeSettings();
+		const { vault, router } = setup({
+			choice: "X",
+			probabilities: { A: 0.02, B: 0.02, C: 0.02, D: 0.02, E: 0.02, F: 0.02, X: 0.88 },
+			settings: {
+				deletionHandling: "mark",
+				deletionCategoryKey: "X",
+				categories: [
+					...base.categories,
+					{
+						key: "X",
+						label: "垃圾",
+						short: "垃圾",
+						description: "没有价值的内容",
+						folder: "归档",
+						tag: "",
+						enabled: true,
+						color: "#FF5C5C",
+					},
+				],
+			},
+		});
+		const file = vault.getAbstractFileByPath("Inbox/随手记.md")!;
+
+		const result = await router.route(file as never);
+
+		expect(result.moved).toBe(false);
+		expect(result.blockedReason).toBe(t("blockedDeletionMark"));
+	});
+
+	it("未配置删除类分类时显式提醒用户，而不是静默忽略（ISS-013）", async () => {
+		const { vault, router, host } = setup({
+			settings: { deletionCategoryKey: null },
+		});
+		const file = vault.getAbstractFileByPath("Inbox/随手记.md")!;
+
+		await router.route(file as never);
+
+		expect(host.deletionWarnings).toBe(1);
+	});
+
+	it("配置的删除类分类被禁用时同样显式提醒（ISS-013）", async () => {
+		const base = makeSettings();
+		const { vault, router, host } = setup({
+			settings: {
+				deletionCategoryKey: "F",
+				categories: base.categories.map((c) =>
+					c.key === "F" ? { ...c, enabled: false } : c
+				),
+			},
+		});
+		const file = vault.getAbstractFileByPath("Inbox/随手记.md")!;
+
+		await router.route(file as never);
+
+		expect(host.deletionWarnings).toBe(1);
+	});
 });
 
 describe("route：幂等与缓存", () => {
@@ -398,8 +471,8 @@ describe("route：幂等与缓存", () => {
 });
 
 describe("route：同名冲突与 dryRun", () => {
-	it("目标文件夹已有同名文件时自动加序号", async () => {
-		const { vault, router } = setup({
+	it("目标文件夹已有同名文件时先询问用户，选择改名后加序号并标记 renamed", async () => {
+		const { vault, router, host } = setup({
 			files: {
 				"Inbox/随手记.md": "明天上午十点跟张总过路线图",
 				"要做的事/随手记.md": "已有的同名笔记",
@@ -409,7 +482,47 @@ describe("route：同名冲突与 dryRun", () => {
 
 		const result = await router.route(file as never);
 
+		expect(host.conflictCalls).toEqual(["要做的事/随手记.md"]);
 		expect(result.toPath).toBe("要做的事/随手记 1.md");
+		expect(result.renamedFromConflict).toBe(true);
+		expect(vault.text("要做的事/随手记.md")).toBe("已有的同名笔记");
+		expect(vault.text("要做的事/随手记 1.md")).toContain(t("blockRenamedConflict", { name: "随手记 1.md" }));
+	});
+
+	it("选择覆盖时把同名旧文件移到回收站，新笔记占用原文件名", async () => {
+		const { vault, router } = setup({
+			conflictChoice: "overwrite",
+			files: {
+				"Inbox/随手记.md": "明天上午十点跟张总过路线图",
+				"要做的事/随手记.md": "已有的同名笔记",
+			},
+		});
+		const file = vault.getAbstractFileByPath("Inbox/随手记.md")!;
+
+		const result = await router.route(file as never);
+
+		expect(result.moved).toBe(true);
+		expect(result.toPath).toBe("要做的事/随手记.md");
+		expect(result.overwrittenConflict).toBe(true);
+		expect(vault.trashedPaths).toEqual(["要做的事/随手记.md"]);
+		expect(vault.text("要做的事/随手记.md")).toContain("明天上午十点跟张总过路线图");
+	});
+
+	it("选择取消时不移动、不写判断块，并写明取消原因", async () => {
+		const { vault, router } = setup({
+			conflictChoice: "cancel",
+			files: {
+				"Inbox/随手记.md": "明天上午十点跟张总过路线图",
+				"要做的事/随手记.md": "已有的同名笔记",
+			},
+		});
+		const file = vault.getAbstractFileByPath("Inbox/随手记.md")!;
+
+		const result = await router.route(file as never);
+
+		expect(result.moved).toBe(false);
+		expect(result.blockedReason).toBe(t("blockedMoveCancelled"));
+		expect(vault.has("Inbox/随手记.md")).toBe(true);
 		expect(vault.text("要做的事/随手记.md")).toBe("已有的同名笔记");
 	});
 
@@ -582,9 +695,10 @@ describe("moveTo", () => {
 		const { vault, router } = setup({ files: {}, folders: ["Inbox", "英语"] });
 		const file = vault.addFile("Inbox/单词.md", "abandon");
 
-		const target = await router.moveTo(file, "英语");
+		const outcome = await router.moveTo(file, "英语");
 
-		expect(target).toBe("英语/单词.md");
+		expect(outcome.path).toBe("英语/单词.md");
+		expect(outcome.moved).toBe(true);
 		expect(vault.has("英语/单词.md")).toBe(true);
 	});
 
@@ -592,9 +706,9 @@ describe("moveTo", () => {
 		const { vault, router } = setup({ files: {} });
 		const file = vault.addFile("Inbox/单词.md", "abandon");
 
-		const target = await router.moveTo(file, "");
+		const outcome = await router.moveTo(file, "");
 
-		expect(target).toBe("单词.md");
+		expect(outcome.path).toBe("单词.md");
 	});
 });
 

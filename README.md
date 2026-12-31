@@ -19,9 +19,9 @@
 
 ## 安装
 
-在 Obsidian 中打开 **设置 → 第三方插件 → 浏览**，搜索 `JEV Inbox Router`，安装并启用。
+JEV Inbox Router 已提交 Obsidian 社区插件商店审核，目前仍在审核中；审核通过前请使用下面的手动安装。
 
-手动安装：从 [最新版本](https://github.com/liyifan2004/obsidian-jev-inbox-router/releases/latest) 下载 `main.js`、`manifest.json`、`styles.css`，放入 `.obsidian/plugins/jev-inbox-router/` 后重新加载 Obsidian。
+手动安装（需要 **Obsidian 1.13.0 或更高版本**）：从 [最新版本](https://github.com/liyifan2004/obsidian-jev-inbox-router/releases/latest) 下载 `main.js`、`manifest.json`、`styles.css`，放入 `.obsidian/plugins/jev-inbox-router/` 后重新加载 Obsidian。
 
 首次使用需要在设置页填入 TypeSafe 的 API Key（[获取地址](https://console.typesafe.ai/settings/keys)）。
 
@@ -31,9 +31,15 @@
 - [更新日志](https://github.com/liyifan2004/obsidian-jev-inbox-router/releases)
 - [问题反馈](https://github.com/liyifan2004/obsidian-jev-inbox-router/issues)
 
-## 隐私
+## 网络使用
 
-每次判断会把笔记正文（最多 6000 字）发送给 TypeSafe。插件自己写的判断块与 `jev-*` 字段不会发出去。细节见[使用指南](docs/user-guide.md#已知限制)。
+| 项目 | 说明 |
+|---|---|
+| 远程服务 | `POST https://api.typesafe.ai/v1/systemone`（可在设置里改为自建代理端点） |
+| 目的 | 对笔记做分类判断，决定去向；不生成或改写正文 |
+| 发出什么 | 笔记标题、库内路径、正文前 4200 字 + 后 1800 字（最多 6000 字）、你自写的 frontmatter、分类名称与判据描述，以及请求头里的 API Key |
+| 不发出什么 | 插件自己写的判断信息块与 `jev-*` frontmatter 字段 |
+| 怎么关闭 | 清空 API Key，或保持「自动分流」关闭（默认关闭）、不运行相关命令；此时插件不会发起网络请求 |
 
 ## 许可证
 

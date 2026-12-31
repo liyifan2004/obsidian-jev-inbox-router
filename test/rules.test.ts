@@ -57,31 +57,49 @@ describe("evaluateGate", () => {
 });
 
 describe("resolveDeletionKey", () => {
-	it("默认配置返回 F", () => {
+	it("默认配置显式指向 F", () => {
 		expect(resolveDeletionKey(makeSettings())).toBe("F");
 	});
 
-	it("没有 F 时退回标签里含「删除」的分类", () => {
-		const settings = makeSettings();
-		settings.categories = settings.categories
-			.filter((c) => c.key !== "F")
-			.map((c) => (c.key === "E" ? { ...c, label: "应该删除" } : c));
-		expect(resolveDeletionKey(settings)).toBe("E");
+	it("用户自建的「垃圾」类只要显式配置就能被识别（ISS-013）", () => {
+		const settings = makeSettings({
+			deletionCategoryKey: "X",
+			categories: [
+				...makeSettings().categories.filter((c) => c.key !== "F"),
+				{
+					key: "X",
+					label: "垃圾",
+					short: "垃圾",
+					description: "",
+					folder: "归档",
+					tag: "",
+					enabled: true,
+					color: "#FF5C5C",
+				},
+			],
+		});
+		expect(resolveDeletionKey(settings)).toBe("X");
 	});
 
-	it("找不到删除类分类时返回 null", () => {
+	it("未配置（null）时返回 null，不再按标签猜", () => {
 		const settings = makeSettings();
-		settings.categories = settings.categories
-			.filter((c) => c.key !== "F")
-			.map((c) => ({ ...c, label: c.label.replace("删除", "废弃") }));
+		settings.deletionCategoryKey = null;
+		settings.categories = settings.categories.map((c) =>
+			c.key === "E" ? { ...c, label: "应该删除" } : c
+		);
 		expect(resolveDeletionKey(settings)).toBeNull();
 	});
 
-	it("F 被禁用时视为没有删除分类", () => {
+	it("配置的分类被禁用时返回 null", () => {
 		const settings = makeSettings();
 		settings.categories = settings.categories.map((c) =>
 			c.key === "F" ? { ...c, enabled: false } : c
 		);
+		expect(resolveDeletionKey(settings)).toBeNull();
+	});
+
+	it("配置的分类已不存在时返回 null", () => {
+		const settings = makeSettings({ deletionCategoryKey: "Z" });
 		expect(resolveDeletionKey(settings)).toBeNull();
 	});
 });
