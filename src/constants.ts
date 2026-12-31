@@ -206,6 +206,7 @@ export const DEFAULT_SETTINGS: JevSettings = {
 	marginThreshold: 1.4,
 	lowValueEnabled: true,
 	deletionHandling: "mark",
+	deletionCategoryKey: "F",
 
 	blockEnabled: true,
 	blockPlacement: "top",

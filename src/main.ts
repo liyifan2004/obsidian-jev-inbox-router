@@ -1,10 +1,20 @@
-import { Menu, Notice, Platform, Plugin, TFile } from "obsidian";
+import { ConfirmationModal, Menu, Notice, Platform, Plugin, TFile } from "obsidian";
 import { DEFAULT_SETTINGS } from "./constants";
 import { t } from "./i18n";
-import { JevClient, JevError } from "./jev-client";
-import { CategoryPickerModal, FolderPickerModal, JevDecisionModal } from "./modals";
+import { hashContent, JevClient, JevError } from "./jev-client";
+import {
+	CategoryPickerModal,
+	FolderPickerModal,
+	JevDecisionModal,
+	confirmAction,
+} from "./modals";
 import { buildRouteBlock, upsertRouteBlock } from "./note-writer";
-import { InboxRouter, type RouteResult, type RouterHost } from "./router";
+import {
+	InboxRouter,
+	type MoveConflictChoice,
+	type RouteResult,
+	type RouterHost,
+} from "./router";
 import { JevSettingTab } from "./settings-tab";
 import { normalizeSettings } from "./settings-normalize";
 import { normalizeFolder, statusViewForRoute, statusViewForSuggestion } from "./rules";
@@ -47,6 +57,8 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 	private busy = new Set<string>();
 	private suppressUntil = 0;
 	private lastResult: { result: RouteResult; file: TFile | null } | null = null;
+	/** 「删除类未配置」提示每个会话只说一次 */
+	private deletionWarningShown = false;
 
 	// ------------------------------------------------------------- 生命周期
 
@@ -139,6 +151,56 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 		this.suppressUntil = Date.now() + 5000;
 	}
 
+	/** RouterHost：目标位置同名冲突时询问用户（覆盖 / 改名 / 取消） */
+	resolveMoveConflict(file: TFile, conflictPath: string): Promise<MoveConflictChoice> {
+		return new Promise((resolve) => {
+			let settled = false;
+			const finish = (choice: MoveConflictChoice): void => {
+				if (settled) return;
+				settled = true;
+				resolve(choice);
+			};
+			const parts = conflictPath.split("/");
+			const name = parts.pop() ?? conflictPath;
+			const folder = parts.join("/");
+			new ConfirmationModal(this.app)
+				.addClass("jev-modal")
+				.setTitle(t("conflictTitle"))
+				.setContent(
+					t("conflictBody", { name, folder: folder || t("vaultRoot") })
+				)
+				.addButton((btn) =>
+					btn
+						.setButtonText(t("conflictOverwrite"))
+						.setDestructive()
+						.onClick(() => {
+							finish("overwrite");
+						})
+				)
+				.addButton((btn) =>
+					btn
+						.setButtonText(t("conflictRename"))
+						.setCta()
+						.setInitialFocus()
+						.onClick(() => {
+							finish("rename");
+						})
+				)
+				.addCancelButton(t("cancel"))
+				.setCloseCallback(() => {
+					finish("cancel");
+				})
+				.open();
+		});
+	}
+
+	/** RouterHost：「删除类」分类未配置或已停用时显式提醒（不静默放行、不静默拦截） */
+	notifyDeletionCategoryMissing(): void {
+		if (this.deletionWarningShown) return;
+		this.deletionWarningShown = true;
+		new Notice(t("noticeDeletionCategoryMissing"), 12000);
+	}
+
 	cacheSize(): number {
 		return this.cacheMap.size;
 	}
@@ -190,7 +252,8 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 	 * "Not available on mobile."），此时「接受/撤销」入口降级为带按钮的通知。
 	 */
 	private get useMobileFallback(): boolean {
-		return this.settings.statusBarEnabled && Platform.isMobileApp;
+		// 移动端降级入口与「状态栏」开关无关：关掉状态栏不能让移动端两个入口一起消失
+		return Platform.isMobileApp;
 	}
 
 	private setupStatusBar(): void {
@@ -216,9 +279,11 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				this.statusEl.detach();
 				this.statusEl = null;
 			}
-			this.hideUndoStatus();
-			this.hideAcceptStatus();
-			this.lastSuggestion = null;
+			if (!this.useMobileFallback) {
+				this.hideUndoStatus();
+				this.hideAcceptStatus();
+				this.lastSuggestion = null;
+			}
 		}
 	}
 
@@ -253,9 +318,7 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 
 	/** 成功移动后在 statusBarClearMs 窗口内提供独立的「撤销」入口 */
 	private showUndoStatus(folder = ""): void {
-		if (!this.settings.statusBarEnabled) return;
-
-		// 移动端没有状态栏：降级为带「撤销」按钮的通知
+		// 移动端没有状态栏：降级为带「撤销」按钮的通知（不受状态栏开关影响）
 		if (this.useMobileFallback) {
 			this.showMobileActionNotice({
 				kind: "undo",
@@ -265,6 +328,8 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 			});
 			return;
 		}
+
+		if (!this.settings.statusBarEnabled) return;
 
 		if (!this.undoStatusEl) {
 			const el = this.addStatusBarItem();
@@ -309,9 +374,7 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 	 * 与撤销项同一套模式：创建/显示/detach/置 null，不允许节点残留。
 	 */
 	private showAcceptStatus(ariaLabel: string, folder = "", name = ""): void {
-		if (!this.settings.statusBarEnabled) return;
-
-		// 移动端没有状态栏：降级为带「接受」按钮的通知
+		// 移动端没有状态栏：降级为带「接受」按钮的通知（不受状态栏开关影响）
 		if (this.useMobileFallback) {
 			this.showMobileActionNotice({
 				kind: "accept",
@@ -324,6 +387,8 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 			});
 			return;
 		}
+
+		if (!this.settings.statusBarEnabled) return;
 
 		if (!this.acceptStatusEl) {
 			const el = this.addStatusBarItem();
@@ -366,9 +431,8 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 	/**
 	 * 移动端降级入口：一个带按钮的常驻通知。
 	 *
-	 * 只用标准 DOM + `new Notice(DocumentFragment)`——两者在 minAppVersion 1.5.0
-	 * 都可用（`Notice` 构造签名自 0.9.7 起就接受 DocumentFragment），
-	 * 不用 `messageEl`（1.8.7+）也不用 Obsidian 的 `createFragment` 全局函数。
+	 * 只用标准 DOM + `new Notice(DocumentFragment)`，
+	 * 经由 `activeDocument ?? document` 创建元素，兼容弹窗窗口。
 	 */
 	private showMobileActionNotice(options: {
 		kind: "undo" | "accept";
@@ -380,10 +444,11 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 		this.hideUndoStatus();
 		this.hideAcceptStatus();
 
-		const fragment = document.createDocumentFragment();
-		const text = document.createElement("span");
+		const doc = activeDocument ?? document;
+		const fragment = doc.createDocumentFragment();
+		const text = doc.createElement("span");
 		text.textContent = options.message;
-		const button = document.createElement("button");
+		const button = doc.createElement("button");
 		button.className = "mod-cta";
 		button.textContent = options.label;
 		button.addEventListener("click", () => {
@@ -413,23 +478,8 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 			new Notice(t("noticeNoteMissing"), 6000);
 			return;
 		}
-		const result = await this.moveFileTo(file, suggestion.decision.targetFolder);
-
-		// 接受移动后回写判断块为「已移动」，不留「（未移动）」的旧结论
-		if (result?.moved && this.settings.blockEnabled) {
-			const moved = this.app.vault.getAbstractFileByPath(result.toPath);
-			if (moved instanceof TFile) {
-				try {
-					const block = buildRouteBlock(suggestion.decision, this.settings, { moved: true });
-					this.beginSelfWrite();
-					await this.app.vault.process(moved, (data) =>
-						upsertRouteBlock(data, block, this.settings.blockPlacement)
-					);
-				} catch {
-					// 回写失败不影响移动结果
-				}
-			}
-		}
+		// moveFileTo 会按实际移动结果回写判断块（moved: true）
+		await this.moveFileTo(file, suggestion.decision.targetFolder, false, suggestion.decision);
 	}
 
 	/** 当前文件是否已在目标文件夹里（无需移动） */
@@ -707,9 +757,37 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 		// 自动分流（quiet）也要有就地退路：先挂上撤销入口，再决定是否发通知
 		if (result.moved) this.showUndoStatus(d.targetFolder);
 
+		const renamedName = result.moved
+			? (result.toPath.split("/").pop() ?? result.toPath)
+			: "";
+		// 改名 / 覆盖是静默改名的反面：即使自动分流也必须让用户看见
+		if (result.moved && result.renamedFromConflict) {
+			new Notice(
+				t("noticeRoutedRenamed", {
+					key: d.categoryKey,
+					label: d.categoryLabel,
+					pct: Math.round(d.confidence * 100),
+					folder: d.targetFolder || t("vaultRoot"),
+					name: renamedName,
+				}),
+				8000
+			);
+		} else if (result.moved && result.overwrittenConflict) {
+			new Notice(
+				t("noticeRoutedOverwritten", {
+					key: d.categoryKey,
+					label: d.categoryLabel,
+					pct: Math.round(d.confidence * 100),
+					folder: d.targetFolder || t("vaultRoot"),
+				}),
+				8000
+			);
+		}
+
 		if (options.quiet) return;
 
 		if (result.moved) {
+			if (result.renamedFromConflict || result.overwrittenConflict) return;
 			new Notice(
 				t("noticeRouted", {
 					key: d.categoryKey,
@@ -754,12 +832,34 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 		}
 	}
 
-	private async moveFileTo(file: TFile, folder: string, quiet = false): Promise<RouteResult | null> {
+	private async moveFileTo(
+		file: TFile,
+		folder: string,
+		quiet = false,
+		forcedDecision?: RouterDecision
+	): Promise<RouteResult | null> {
 		this.busy.add(file.path);
 		this.suppressUntil = Date.now() + 5000;
 		try {
 			const fromPath = file.path;
-			const target = await this.router.moveTo(file, folder);
+			// 手动移动会重写判断块；先留一份原文，撤销时才能把旧块还原
+			let previousContent: string | null = null;
+			if (this.settings.blockEnabled) {
+				try {
+					previousContent = await this.app.vault.read(file);
+				} catch {
+					previousContent = null;
+				}
+			}
+			const outcome = await this.router.moveTo(file, folder, (conflictPath) =>
+				this.resolveMoveConflict(file, conflictPath)
+			);
+			if (outcome.cancelled) {
+				this.setStatus("ready", t("statusMoveCancelled"));
+				if (!quiet) new Notice(t("noticeMoveCancelled"), 6000);
+				return null;
+			}
+			const target = outcome.path;
 			// 只有「本次移动的就是上次判断的那个文件、且目标一致」才复用判断结果；
 			// 否则（右键移动别的文件、或改去别处）用手工决策，目标以实际移动为准，
 			// 避免详情弹窗/撤销记录里出现与实际去向不符的旧分类。
@@ -768,7 +868,7 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				last && last.file && last.file.path === file.path && last.result.decision.targetFolder === folder
 					? last.result.decision
 					: null;
-			const decision: RouterDecision = reusable ?? {
+			const decision: RouterDecision = forcedDecision ?? reusable ?? {
 				categoryKey: t("manualKey"),
 				categoryLabel: t("manualLabel"),
 				targetFolder: folder,
@@ -785,16 +885,67 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				decision,
 				fromPath,
 				toPath: target,
-				moved: target !== fromPath,
+				moved: outcome.moved,
 				fromCache: false,
+				renamedFromConflict: outcome.renamed,
+				overwrittenConflict: outcome.overwritten,
 			};
 			const after = this.app.vault.getAbstractFileByPath(target);
-			this.lastResult = { result, file: after instanceof TFile ? after : file };
+			const movedFile = after instanceof TFile ? after : file;
+			this.lastResult = { result, file: movedFile };
 			if (result.moved) {
-				this.pushUndo({ path: target, previousPath: fromPath, previousContent: null, at: Date.now() });
+				this.invalidateCache(fromPath);
+				// 手动纠正后重写判断块：块里的去向必须与笔记实际位置一致（B-1）
+				if (this.settings.blockEnabled) {
+					try {
+						const block = buildRouteBlock(decision, this.settings, {
+							moved: true,
+							renamedTo: outcome.renamed
+								? (target.split("/").pop() ?? target)
+								: undefined,
+						});
+						this.beginSelfWrite();
+						await this.app.vault.process(movedFile, (data) =>
+							upsertRouteBlock(data, block, this.settings.blockPlacement)
+						);
+					} catch {
+						// 回写失败不影响移动结果
+					}
+				}
+				let writtenHash: string | null = null;
+				if (previousContent !== null) {
+					try {
+						writtenHash = hashContent(await this.app.vault.read(movedFile));
+					} catch {
+						writtenHash = null;
+					}
+				}
+				this.pushUndo({
+					path: target,
+					previousPath: fromPath,
+					previousContent,
+					writtenHash,
+					at: Date.now(),
+				});
 				this.setStatus("ok", t("statusMovedTo", { folder: folder || t("vaultRoot") }));
 				this.showUndoStatus(folder);
-				if (!quiet) new Notice(t("noticeMovedTo", { folder: folder || t("vaultRoot") }));
+				const renamedName = target.split("/").pop() ?? target;
+				if (outcome.renamed) {
+					new Notice(
+						t("noticeMovedToRenamed", {
+							folder: folder || t("vaultRoot"),
+							name: renamedName,
+						}),
+						8000
+					);
+				} else if (outcome.overwritten) {
+					new Notice(
+						t("noticeMovedToOverwritten", { folder: folder || t("vaultRoot") }),
+						8000
+					);
+				} else if (!quiet) {
+					new Notice(t("noticeMovedTo", { folder: folder || t("vaultRoot") }));
+				}
 			} else {
 				this.setStatus("ready", t("statusAlreadyAtTarget"));
 			}
@@ -976,8 +1127,20 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				},
 				removeBlock: async () => {
 					if (!file) return;
-					await this.router.removeBlock(file);
-					new Notice(t("noticeBlockRemoved"));
+					confirmAction(this.app, {
+						title: t("removeBlockTitle"),
+						body: t("removeBlockBody"),
+						confirmText: t("confirmRemoveBlock"),
+						onConfirm: async () => {
+							const current = this.app.vault.getAbstractFileByPath(file.path);
+							if (!(current instanceof TFile)) {
+								new Notice(t("noticeNoteMissing"), 6000);
+								return;
+							}
+							await this.router.removeBlock(current);
+							new Notice(t("noticeBlockRemoved"));
+						},
+					});
 				},
 			},
 			file

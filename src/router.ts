@@ -9,7 +9,14 @@ import {
 	toJudgeInput,
 	upsertRouteBlock,
 } from "./note-writer";
-import { evaluateGate, isDeletionDecision, isInInboxPath, isTooShort, normalizeFolder } from "./rules";
+import {
+	evaluateGate,
+	isDeletionDecision,
+	isInInboxPath,
+	isTooShort,
+	normalizeFolder,
+	resolveDeletionKey,
+} from "./rules";
 import { t } from "./i18n";
 import type { CacheEntry, JevSettings, RouterDecision, UndoEntry } from "./types";
 
@@ -21,6 +28,22 @@ export interface RouteResult {
 	moved: boolean;
 	blockedReason?: string;
 	fromCache: boolean;
+	/** 目标位置已有同名文件，按用户选择改名后移动 */
+	renamedFromConflict?: boolean;
+	/** 目标位置已有同名文件，按用户选择覆盖（原文件已移到回收站） */
+	overwrittenConflict?: boolean;
+}
+
+/** 同名冲突时用户的选择 */
+export type MoveConflictChoice = "rename" | "overwrite" | "cancel";
+
+/** 一次移动的结果：去向、是否改名/覆盖、是否被用户取消 */
+export interface MoveOutcome {
+	path: string;
+	moved: boolean;
+	renamed: boolean;
+	overwritten: boolean;
+	cancelled: boolean;
 }
 
 export interface RouteOptions {
@@ -56,6 +79,10 @@ export interface RouterHost {
 	pushUndo(entry: UndoEntry): void;
 	/** 分流过程中会自己改文件并触发 modify 事件，用它开一段静默窗口 */
 	beginSelfWrite(): void;
+	/** 目标位置同名冲突时询问用户：覆盖、改名还是取消 */
+	resolveMoveConflict(file: TFile, conflictPath: string): Promise<MoveConflictChoice>;
+	/** 「删除类」分类未配置或已不可用时显式提醒用户 */
+	notifyDeletionCategoryMissing(): void;
 }
 
 export class InboxRouter {
@@ -178,6 +205,12 @@ export class InboxRouter {
 
 		if (options.dryRun) return result;
 
+		// ---- 删除类安全闸 ----
+		if (resolveDeletionKey(settings) === null) {
+			// 识别不到删除类分类时显式提醒：既不静默放行，也不静默拦截
+			this.host.notifyDeletionCategoryMissing();
+		}
+
 		// ---- 判定是否允许移动 ----
 		const targetFolder = decision.targetFolder;
 		let allowMove = options.allowMove !== false;
@@ -205,17 +238,49 @@ export class InboxRouter {
 			blockedReason = t("blockedSuggestionMode");
 		}
 
-		// ---- 写判断块 / frontmatter ----
-		// 只要写过任何东西就留快照，撤销才有得还原（以前只在写判断块时留，漏了只写 frontmatter 的情况）
+		// 写任何内容之前先留快照，撤销才有得还原
 		let previousContent: string | null = null;
 		if (settings.blockEnabled || settings.writeFrontmatter) previousContent = raw;
+
+		// ---- 移动文件（先移动，再按实际结果写判断块）----
+		if (allowMove) {
+			const outcome = await this.moveFile(file, targetFolder, (conflictPath) =>
+				this.host.resolveMoveConflict(file, conflictPath)
+			);
+			if (outcome.cancelled) {
+				allowMove = false;
+				blockedReason = t("blockedMoveCancelled");
+			} else if (outcome.moved) {
+				result.toPath = outcome.path;
+				result.moved = true;
+				result.renamedFromConflict = outcome.renamed;
+				result.overwrittenConflict = outcome.overwritten;
+				this.host.invalidateCache(fromPath);
+				this.host.setCache(outcome.path, { hash, at: Date.now(), decision });
+			}
+		}
+
+		const targetFile =
+			result.toPath !== fromPath
+				? (() => {
+						const found = this.app.vault.getAbstractFileByPath(result.toPath);
+						return found instanceof TFile ? found : file;
+					})()
+				: file;
+
+		// ---- 写判断块 / frontmatter ----
+		const renamedTo =
+			result.renamedFromConflict && result.toPath !== fromPath
+				? result.toPath.split("/").pop()
+				: undefined;
 		if (settings.blockEnabled) {
 			const block = buildRouteBlock(decision, settings, {
-				moved: allowMove,
+				moved: result.moved,
 				blockedReason,
+				renamedTo,
 			});
 			this.host.beginSelfWrite();
-			await this.app.vault.process(file, (data) =>
+			await this.app.vault.process(targetFile, (data) =>
 				upsertRouteBlock(data, block, settings.blockPlacement)
 			);
 		}
@@ -225,7 +290,7 @@ export class InboxRouter {
 			this.host.beginSelfWrite();
 			const fields = buildFrontmatterFields(decision, settings);
 			try {
-				await this.app.fileManager.processFrontMatter(file, (fm) => {
+				await this.app.fileManager.processFrontMatter(targetFile, (fm) => {
 					applyFrontmatterFields(fm as Record<string, unknown>, fields);
 				});
 			} catch {
@@ -237,36 +302,38 @@ export class InboxRouter {
 		let writtenHash: string | null = null;
 		if (previousContent !== null) {
 			try {
-				writtenHash = hashContent(await this.app.vault.read(file));
+				writtenHash = hashContent(await this.app.vault.read(targetFile));
 			} catch {
 				writtenHash = null;
 			}
 		}
 
-		// ---- 移动文件 ----
-		if (allowMove) {
-			const moved = await this.moveFile(file, targetFolder);
-			if (moved && moved !== fromPath) {
-				result.toPath = moved;
-				result.moved = true;
-				this.host.invalidateCache(fromPath);
-				this.host.setCache(moved, { hash, at: Date.now(), decision });
-				this.host.pushUndo({
-					path: moved,
-					previousPath: fromPath,
-					previousContent,
-					writtenHash,
-					at: Date.now(),
-				});
-			}
+		if (result.moved) {
+			this.host.pushUndo({
+				path: result.toPath,
+				previousPath: fromPath,
+				previousContent,
+				writtenHash,
+				at: Date.now(),
+			});
 		}
 
 		result.blockedReason = blockedReason;
 		return result;
 	}
 
-	/** 把文件移动到目标文件夹，处理同名冲突，返回最终路径 */
-	async moveFile(file: TFile, folder: string): Promise<string> {
+	/**
+	 * 把文件移动到目标文件夹，处理同名冲突，返回移动结果。
+	 *
+	 * 目标位置被占用时必须由调用方提供 `resolveConflict` 询问用户：
+	 * 覆盖（原文件移到回收站）、改名（加序号后缀）或取消。
+	 * 不提供选择函数时默认按改名处理，但调用方会把改名结果显式告知用户。
+	 */
+	async moveFile(
+		file: TFile,
+		folder: string,
+		resolveConflict?: (conflictPath: string) => Promise<MoveConflictChoice> | MoveConflictChoice
+	): Promise<MoveOutcome> {
 		const targetDir = normalizeFolder(folder);
 		const build = (suffix: string) => {
 			const name = `${file.basename}${suffix}.${file.extension}`;
@@ -274,24 +341,50 @@ export class InboxRouter {
 		};
 
 		let finalPath = build("");
-		if (finalPath === file.path) return file.path;
+		if (finalPath === file.path) {
+			return { path: file.path, moved: false, renamed: false, overwritten: false, cancelled: false };
+		}
 
 		await this.ensureFolder(targetDir);
 
-		let i = 1;
-		while (this.app.vault.getAbstractFileByPath(finalPath) && i <= 100) {
-			finalPath = build(` ${i}`);
-			i++;
+		let renamed = false;
+		let overwritten = false;
+		const occupied = this.app.vault.getAbstractFileByPath(finalPath);
+		if (occupied) {
+			const choice = resolveConflict ? await resolveConflict(finalPath) : "rename";
+			if (choice === "cancel") {
+				return { path: file.path, moved: false, renamed: false, overwritten: false, cancelled: true };
+			}
+			if (choice === "overwrite" && occupied instanceof TFile) {
+				// 原文件按用户的「删除文件」设置处理（通常进回收站/系统废纸篓）
+				await this.app.fileManager.trashFile(occupied);
+				overwritten = true;
+			} else {
+				let i = 1;
+				let candidate = finalPath;
+				while (this.app.vault.getAbstractFileByPath(candidate) && i <= 100) {
+					candidate = build(` ${i}`);
+					i++;
+				}
+				if (candidate === file.path) {
+					return { path: file.path, moved: false, renamed: false, overwritten: false, cancelled: false };
+				}
+				finalPath = candidate;
+				renamed = true;
+			}
 		}
-		if (finalPath === file.path) return file.path;
 
 		await this.app.fileManager.renameFile(file, finalPath);
-		return finalPath;
+		return { path: finalPath, moved: true, renamed, overwritten, cancelled: false };
 	}
 
 	/** 手动把文件挪到指定文件夹（不重新判断） */
-	async moveTo(file: TFile, folder: string): Promise<string> {
-		return this.moveFile(file, folder);
+	async moveTo(
+		file: TFile,
+		folder: string,
+		resolveConflict?: (conflictPath: string) => Promise<MoveConflictChoice> | MoveConflictChoice
+	): Promise<MoveOutcome> {
+		return this.moveFile(file, folder, resolveConflict);
 	}
 
 	/** 移除文件里的判断块 */

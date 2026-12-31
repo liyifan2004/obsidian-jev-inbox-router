@@ -14,6 +14,7 @@ export class FakeVault {
 	readonly renameLog: Array<{ from: string; to: string }> = [];
 	readonly createdFolders: string[] = [];
 	readonly writtenFiles: string[] = [];
+	readonly trashedPaths: string[] = [];
 
 	constructor() {
 		this.root.path = "";
@@ -92,6 +93,14 @@ export class FakeVault {
 	readonly fileManager = {
 		renameFile: async (file: TFile, newPath: string): Promise<void> => {
 			this.rename(file, newPath);
+		},
+		trashFile: async (file: TFile): Promise<void> => {
+			if (file.parent) {
+				file.parent.children = file.parent.children.filter((c) => c !== file);
+			}
+			this.objects.delete(file.path);
+			this.contents.delete(file.path);
+			this.trashedPaths.push(file.path);
 		},
 		processFrontMatter: async (
 			file: TFile,

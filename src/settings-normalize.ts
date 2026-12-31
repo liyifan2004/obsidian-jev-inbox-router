@@ -62,6 +62,18 @@ export function normalizeCategory(raw: RawCategory | null | undefined): Category
 	};
 }
 
+/**
+ * 旧数据的删除类迁移：按旧启发式（已启用的 key = F，或标签含删除/delete）
+ * 推断一次，之后一律以显式的 deletionCategoryKey 为准。
+ */
+function inferLegacyDeletionKey(categories: CategoryConfig[]): string | null {
+	const active = categories.filter((c) => c.enabled);
+	const byKey = active.find((c) => c.key === "F");
+	if (byKey) return byKey.key;
+	const byLabel = active.find((c) => /删除|delete/i.test(c.label));
+	return byLabel ? byLabel.key : null;
+}
+
 function defaultCategories(): CategoryConfig[] {
 	return DEFAULT_SETTINGS.categories.map((c) => ({ ...c }));
 }
@@ -127,6 +139,18 @@ export function normalizeSettings(raw: RawSettings | null | undefined): JevSetti
 		["mark", "move", "ignore"],
 		DEFAULT_SETTINGS.deletionHandling
 	);
+	// ---- 迁移：显式「删除类」配置（ISS-013） ----
+	// 显式给了字符串或 null 就照用；旧数据缺这个字段时才按旧启发式推断一次，
+	// 推断不出则为 null，路由时会显式提示用户去设置里指定。
+	const rawDeletionKey = (source as Record<string, unknown>).deletionCategoryKey;
+	if (typeof rawDeletionKey === "string") {
+		merged.deletionCategoryKey = rawDeletionKey.trim() === "" ? null : rawDeletionKey;
+	} else if (rawDeletionKey === null) {
+		merged.deletionCategoryKey = null;
+	} else {
+		merged.deletionCategoryKey = inferLegacyDeletionKey(categories);
+	}
+
 	merged.blockPlacement = oneOf<BlockPlacement>(
 		merged.blockPlacement,
 		["top", "bottom"],

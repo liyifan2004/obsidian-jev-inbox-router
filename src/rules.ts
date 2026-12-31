@@ -39,17 +39,17 @@ export function evaluateGate(decision: RouterDecision, settings: JevSettings): G
 }
 
 /**
- * 找出代表「应该删除」的分类。
- * 优先用 key = F，其次用标签里含删除语义（「删除」/ delete）的分类；
- * 都没有或都被禁用时返回 null。
+ * 返回显式配置的「删除类」分类 key。
+ *
+ * 只认 `settings.deletionCategoryKey`：不再按 key = F 或标签含「删除」猜测——
+ * 用户自建的「垃圾」「丢弃」类会让隐式猜测静默失效，安全闸形同虚设。
+ * 未配置、或配置的分类已不存在/已禁用时返回 null，调用方必须显式提示用户。
  */
 export function resolveDeletionKey(settings: JevSettings): string | null {
-	const active = settings.categories.filter((c) => c.enabled);
-	const byKey = active.find((c) => c.key === "F");
-	if (byKey) return byKey.key;
-	const byLabel = active.find((c) => /删除|delete/i.test(c.label));
-	if (byLabel) return byLabel.key;
-	return null;
+	const configured = settings.deletionCategoryKey;
+	if (!configured) return null;
+	const found = settings.categories.find((c) => c.enabled && c.key === configured);
+	return found ? found.key : null;
 }
 
 export function isDeletionDecision(decision: RouterDecision, settings: JevSettings): boolean {

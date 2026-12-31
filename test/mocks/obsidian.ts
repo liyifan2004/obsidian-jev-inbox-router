@@ -216,6 +216,18 @@ export class Modal {
 
 	constructor(public app: App) {}
 
+	setTitle(_title: string): this {
+		return this;
+	}
+
+	setContent(_content: string | DocumentFragment): this {
+		return this;
+	}
+
+	setCloseCallback(_callback: () => unknown): this {
+		return this;
+	}
+
 	open(): void {
 		/* noop */
 	}
@@ -230,6 +242,37 @@ export class Modal {
 
 	onClose(): void {
 		/* noop */
+	}
+}
+
+/** Obsidian 1.13+ 官方确认框桩（链式 API）。 */
+export class ConfirmationModal extends Modal {
+	buttonContainerEl: HTMLElement = makeStubElement();
+	addClass(_cls: string): this {
+		return this;
+	}
+	addCheckbox(_label: string, _cb: (value: boolean) => unknown): this {
+		return this;
+	}
+	addButton(cb: (btn: never) => unknown): this {
+		const button = {
+			text: "",
+			setButtonText: (text: string) => {
+				button.text = text;
+				return button;
+			},
+			setCta: () => button,
+			setDestructive: () => button,
+			setSecondary: () => button,
+			setCancel: () => button,
+			setInitialFocus: () => button,
+			onClick: (_handler: () => unknown) => button,
+		};
+		cb(button as never);
+		return this;
+	}
+	addCancelButton(_text?: string): this {
+		return this;
 	}
 }
 

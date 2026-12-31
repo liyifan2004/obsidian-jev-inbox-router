@@ -230,4 +230,23 @@ describe("normalizeSettings", () => {
 		expect(settings.blockShowProbabilities).toBe(false);
 		expect(settings.autoRouteRequireConfirm).toBe(true);
 	});
+
+	it("默认显式指向 F 类作为删除类（ISS-013）", () => {
+		expect(normalizeSettings({}).deletionCategoryKey).toBe("F");
+	});
+
+	it("旧数据缺 deletionCategoryKey 时按旧启发式推断一次（ISS-013）", () => {
+		const withF = normalizeSettings({ deletionHandling: "mark" });
+		expect(withF.deletionCategoryKey).toBe("F");
+
+		const custom = normalizeSettings({
+			categories: [{ key: "X", label: "垃圾", enabled: true }],
+		});
+		expect(custom.deletionCategoryKey).toBeNull();
+	});
+
+	it("显式 deletionCategoryKey（含 null 与自定义 key）原样保留（ISS-013）", () => {
+		expect(normalizeSettings({ deletionCategoryKey: null }).deletionCategoryKey).toBeNull();
+		expect(normalizeSettings({ deletionCategoryKey: "X" }).deletionCategoryKey).toBe("X");
+	});
 });

@@ -48,6 +48,7 @@ const en = {
 	statusMissingKey: "Missing API Key",
 	statusJudgeFailed: "Judgment failed",
 	statusMovedTo: "Moved to {folder}",
+	statusMoveCancelled: "Move cancelled",
 	statusAlreadyAtTarget: "Already in the target folder",
 	statusMoveFailed: "Move failed",
 	statusAutoRouteOn: "Auto routing on",
@@ -65,8 +66,19 @@ const en = {
 	noticeAutoRouteOff: "Auto routing disabled",
 	noticeNoteMissing: "Can't find this note (it may have been moved or deleted).",
 	noticeRouted: "Routed: {key} {label} ({pct}%) → {folder}",
+	noticeRoutedRenamed:
+		"Routed: {key} {label} ({pct}%) → {folder}, renamed to {name} to avoid a name conflict",
+	noticeRoutedOverwritten:
+		"Routed: {key} {label} ({pct}%) → {folder}; the existing note of the same name was moved to trash",
 	noticeMarkedOnly: "Marked but not moved: {reason}",
 	noticeMovedTo: "Moved to {folder}",
+	noticeMovedToRenamed:
+		"Moved to {folder} and renamed to {name} to avoid a name conflict",
+	noticeMovedToOverwritten:
+		"Moved to {folder}; the existing note of the same name was moved to trash",
+	noticeMoveCancelled: "Move cancelled (name conflict).",
+	noticeDeletionCategoryMissing:
+		'No deletion category is set or it is disabled, so the "should delete" handling is not active. Set it under Settings → JEV Inbox Router → Auto routing.',
 	noticeMoveFailed: "Move failed: {message}",
 	noticeInboxEmpty: "No Markdown notes to process in ({folders}).",
 	noticeScanProgress: "JEV processing… {index}/{total}\n{path}",
@@ -113,6 +125,7 @@ const en = {
 		'This note was judged as "should delete"; marked but not moved (the plugin never deletes files)',
 	blockedSuggestionMode:
 		"Suggestion mode: not moved (accept the suggestion or run the move command)",
+	blockedMoveCancelled: "Name conflict: the move was cancelled",
 
 	// ---- note-writer.ts：判断块 ----
 	blockTitle: "JEV routing decision → {key} {label}",
@@ -124,6 +137,7 @@ const en = {
 	blockValue: "**Long-term value**: {index}/{total} — {level}",
 	blockProbabilities: "**Probability distribution**: {distribution}",
 	blockBlockedReason: "**Why not moved**: {reason}",
+	blockRenamedConflict: "**File name**: renamed to {name} to avoid a name conflict",
 	blockModel: "**Judged by**: {model} · {time}",
 	marginFarAbove: "far above runner-up",
 
@@ -147,6 +161,15 @@ const en = {
 	pickerTitle: "Choose a destination category",
 	pickerEmpty: "No enabled categories — enable some in the settings first.",
 	folderPickerPlaceholder: "Type to filter…",
+	conflictTitle: "A note with the same name already exists",
+	conflictBody:
+		'"{name}" already exists in {folder}. Overwrite moves the existing note to trash; Rename keeps it and adds a number to the new note.',
+	conflictOverwrite: "Overwrite",
+	conflictRename: "Keep both (rename new)",
+	removeBlockTitle: "Remove decision block",
+	removeBlockBody:
+		'Remove the JEV decision block from this note? The note text is not touched, but "Undo last route" cannot restore this block.',
+	confirmRemoveBlock: "Remove block",
 
 	// ---- jev-client.ts ----
 	truncatedOmitted: "… ({count} characters omitted here) …",
@@ -316,6 +339,17 @@ const en = {
 		"Additionally asks whether the note is worth keeping; the result is written into the decision block to help you decide on cleanup.",
 	settingDeletion: 'When judged as "should delete"',
 	deletionDesc: "The plugin never deletes files, no matter what.",
+	settingDeletionCategory: "Deletion category",
+	deletionCategoryDesc:
+		'The category that counts as "should delete"; the deletion handling below applies to this category only.',
+	deletionCategoryDescNone:
+		'No deletion category is set (or it is disabled) — the deletion handling below has no effect. Pick one.',
+	optionDeletionCategoryNone: "Not set",
+	deleteCategoryTitle: "Delete category",
+	deleteCategoryBody:
+		"Delete category {key} {label}? Its criteria description and target folder ({folder}) are removed too. This cannot be undone.",
+	confirmDeleteCategory: "Delete category",
+	noticeCategoryDeleted: "Deleted category {key} {label}.",
 	optionDeletionMark: "Mark only, don't move (recommended)",
 	optionDeletionMove: "Move to that category's folder",
 	optionDeletionIgnore: "Do nothing at all",
@@ -363,7 +397,7 @@ const en = {
 	noticeCacheCleared: "Cache cleared.",
 	restoreAllTitle: "Restore all default settings",
 	restoreAllBody:
-		"Everything — API Key, categories, thresholds and cache duration — returns to its initial state, and the decision cache is cleared. This cannot be undone.",
+		"Everything — API Key, categories, thresholds and cache duration — returns to its initial state, and the decision cache is cleared. Undo history is kept. This cannot be undone.",
 	confirmRestoreAllBtn: "Restore all settings",
 	noticeAllRestored: "Default settings restored.",
 };
@@ -406,6 +440,7 @@ const zh: Record<keyof typeof en, string> = {
 	statusMissingKey: "缺少 API Key",
 	statusJudgeFailed: "判断失败",
 	statusMovedTo: "已移到 {folder}",
+	statusMoveCancelled: "已取消移动",
 	statusAlreadyAtTarget: "已经在目标文件夹",
 	statusMoveFailed: "移动失败",
 	statusAutoRouteOn: "自动分流 开",
@@ -422,8 +457,15 @@ const zh: Record<keyof typeof en, string> = {
 	noticeAutoRouteOff: "自动分流已关闭",
 	noticeNoteMissing: "找不到这条笔记（可能已被移动或删除）。",
 	noticeRouted: "已分流：{key} {label}（{pct}%）→ {folder}",
+	noticeRoutedRenamed: "已分流：{key} {label}（{pct}%）→ {folder}，因同名冲突改名为 {name}",
+	noticeRoutedOverwritten: "已分流：{key} {label}（{pct}%）→ {folder}；同名旧笔记已移到回收站",
 	noticeMarkedOnly: "已标记但未移动：{reason}",
 	noticeMovedTo: "已移动到 {folder}",
+	noticeMovedToRenamed: "已移动到 {folder}，因同名冲突改名为 {name}",
+	noticeMovedToOverwritten: "已移动到 {folder}；同名旧笔记已移到回收站",
+	noticeMoveCancelled: "已取消移动（同名冲突）。",
+	noticeDeletionCategoryMissing:
+		"未指定删除类分类（或所选分类已停用），删除处置设置当前不会生效。请在 设置 → JEV Inbox Router → 自动分流 里指定。",
 	noticeMoveFailed: "移动失败：{message}",
 	noticeInboxEmpty: "收件箱里没有待处理的 Markdown 笔记（{folders}）",
 	noticeScanProgress: "JEV 处理中… {index}/{total}\n{path}",
@@ -463,6 +505,7 @@ const zh: Record<keyof typeof en, string> = {
 	blockedDeletionMark:
 		"该笔记被判为「应该删除」，已标记但未移动（插件不会删除文件）",
 	blockedSuggestionMode: "建议模式：未移动（点状态栏「接受」或用命令移动）",
+	blockedMoveCancelled: "同名冲突：移动已取消",
 
 	// ---- note-writer.ts：判断块 ----
 	blockTitle: "JEV 分流判断 → {key} {label}",
@@ -474,6 +517,7 @@ const zh: Record<keyof typeof en, string> = {
 	blockValue: "**长期价值**：{index}/{total} — {level}",
 	blockProbabilities: "**概率分布**：{distribution}",
 	blockBlockedReason: "**未自动分流的原因**：{reason}",
+	blockRenamedConflict: "**文件名**：因同名冲突已改名为 {name}",
 	blockModel: "**判断模型**：{model} · {time}",
 	marginFarAbove: "远高于次选",
 
@@ -497,6 +541,14 @@ const zh: Record<keyof typeof en, string> = {
 	pickerTitle: "选择去向分类",
 	pickerEmpty: "没有启用中的分类，请先在设置里启用",
 	folderPickerPlaceholder: "输入关键字过滤…",
+	conflictTitle: "目标位置已有同名笔记",
+	conflictBody:
+		"「{name}」已存在于 {folder}。覆盖会把原文件移到回收站；改名会保留原文件并给新笔记加序号。",
+	conflictOverwrite: "覆盖",
+	conflictRename: "保留两者（新笔记改名）",
+	removeBlockTitle: "移除判断信息块",
+	removeBlockBody: "确定从这篇笔记移除 JEV 判断信息块？正文不受影响，但「撤销上一次分流」无法恢复这块内容。",
+	confirmRemoveBlock: "移除判断块",
 
 	// ---- jev-client.ts ----
 	truncatedOmitted: "…（此处省略 {count} 字）…",
@@ -649,6 +701,15 @@ const zh: Record<keyof typeof en, string> = {
 		"额外问一句这条笔记值不值得留，结果写在判断块里，帮助你决定要不要清理。",
 	settingDeletion: "被判为「应该删除」时",
 	deletionDesc: "无论如何插件都不会删除文件。",
+	settingDeletionCategory: "删除类分类",
+	deletionCategoryDesc: "哪个分类算「应该删除」；下面的删除处置只对这个分类生效。",
+	deletionCategoryDescNone: "未指定删除类分类（或所选分类已停用）——下面的删除处置不会生效，请指定一个分类。",
+	optionDeletionCategoryNone: "未指定",
+	deleteCategoryTitle: "删除分类",
+	deleteCategoryBody:
+		"确定删除分类 {key} {label}？它的判据描述与目标文件夹（{folder}）会一并删除。此操作不可撤销。",
+	confirmDeleteCategory: "删除分类",
+	noticeCategoryDeleted: "已删除分类 {key} {label}。",
 	optionDeletionMark: "只标记，不移动（推荐）",
 	optionDeletionMove: "移动到该分类的文件夹",
 	optionDeletionIgnore: "完全不处理",
@@ -693,7 +754,7 @@ const zh: Record<keyof typeof en, string> = {
 	noticeCacheCleared: "缓存已清空。",
 	restoreAllTitle: "恢复全部默认设置",
 	restoreAllBody:
-		"包括 API Key、分类、门槛与缓存时长在内的全部设置都会回到初始状态，并清空判断缓存。此操作不可撤销。",
+		"包括 API Key、分类、门槛与缓存时长在内的全部设置都会回到初始状态，并清空判断缓存（撤销历史保留）。此操作不可撤销。",
 	confirmRestoreAllBtn: "恢复全部设置",
 	noticeAllRestored: "已恢复默认设置。",
 };

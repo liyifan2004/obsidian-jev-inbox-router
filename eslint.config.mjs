@@ -10,12 +10,13 @@ import obsidianmd from "eslint-plugin-obsidianmd";
  *
  * ## 为什么把它接进 CI
  *
- * 本插件已在 Obsidian 社区商店列表里。商店审查的意见**本来就能在本地跑出来**
+ * 本插件以 Obsidian 社区商店标准作为上架门禁（目标：通过商店审查）。
+ * 商店审查的意见**本来就能在本地跑出来**
  * （设置标题不要含插件名、没实现 getSettingDefinitions()、多余的 as 断言、
  * 未使用的导入、CSS 的 !important 与 :has()）。
  *
  * 把它接进 CI 意味着这些问题在**提交时**就被拦下，
- * 而不是等到发版后被打回、插件从列表里消失。
+ * 而不是等到发版后被打回。
  *
  * 与 stylelint 的分工：
  *   - stylelint-config-obsidianmd → 管 CSS（!important / :has）
@@ -82,14 +83,13 @@ export default defineConfig([
 		// 移动端通知的降级实现：**刻意不用** Obsidian 的 DOM 扩展 API。
 		//
 		// obsidianmd/prefer-create-el 建议把
-		//   document.createDocumentFragment() → createFragment()
-		//   document.createElement("span")   → createSpan()
-		//   document.createElement("button") → createEl("button")
+		//   doc.createDocumentFragment() → createFragment()
+		//   doc.createElement("span")   → createSpan()
+		//   doc.createElement("button") → createEl("button")
 		//
 		// 但 `createFragment` 在 obsidian.d.ts 里是 **declare global**，
-		// 不是导出成员 —— 运行时可用性未经验证。
-		// 而这段代码是移动端的**降级路径**，本来就要求在
-		// minAppVersion 1.5.0 上能用，所以只用最基础的标准 DOM。
+		// 不是导出成员；这段代码是移动端的**降级路径**，只用最基础的标准 DOM
+		// （经由 activeDocument ?? document 创建，兼容弹窗窗口）。
 		//
 		// 规则的 autofix 会改写这里，所以对这一处单独豁免并写明理由，
 		// 而不是关掉整个规则（其他地方仍要它把关）。
@@ -102,10 +102,6 @@ export default defineConfig([
 	{
 		// 测试文件不按「插件源码」的规则审 ——
 		// 商店审查看的是发布产物（main.js），测试里的 any 与断言是合理的。
-		//
-		// no-deprecated 也要放开：测试要**直接调用** display() 来跑命令式路径
-		// （minAppVersion 1.5.0 的那条路径），而 display() 在 1.13+ 的类型定义里
-		// 标了 @deprecated。测试里调用它是有意为之，不是遗留代码。
 		files: ["test/**/*.ts"],
 		rules: {
 			"@typescript-eslint/no-explicit-any": "off",

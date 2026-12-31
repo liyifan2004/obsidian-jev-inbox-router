@@ -398,8 +398,9 @@ details.jev-route-block li {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	min-width: 30px;
-	min-height: 30px;
+	/* 触控目标 ≥44×44：不再只在 ≤375px 视口放大 */
+	min-width: 44px;
+	min-height: 44px;
 }
 
 /* ------------------------------------------------------------ 选择列表 */
@@ -637,8 +638,9 @@ details.jev-route-block li {
 
 .jev-color-input {
 	width: 44px;
+	min-width: 44px;
+	min-height: 44px;
 	padding: 2px;
-	height: 30px;
 }
 
 .jev-color-hex {
@@ -740,23 +742,61 @@ details.jev-route-block li {
 	}
 }
 
-/* 手机：行高与命中区 44px；路径省略优先 */
+/* 手机（按 body.is-mobile，不按视口宽度：横屏 / 平板视口都会超过 375px）：
+   行高与命中区 44px，预设行允许换行堆叠 */
+body.is-mobile .jev-preset-row {
+	flex-wrap: wrap;
+}
+
+body.is-mobile .jev-preset-meta {
+	margin-left: 18px;
+	white-space: normal;
+}
+
+body.is-mobile .jev-settings .setting-item {
+	flex-direction: column;
+	align-items: stretch;
+}
+
+body.is-mobile .jev-settings .setting-item-info {
+	margin-right: 0;
+}
+
+body.is-mobile .jev-settings .setting-item-control {
+	width: 100%;
+	justify-content: flex-start;
+	margin-top: 8px;
+}
+
+body.is-mobile .jev-search,
+body.is-mobile .jev-row,
+body.is-mobile .jev-chev-btn,
+body.is-mobile .jev-more-btn,
+body.is-mobile .jev-actions .setting-item-control button,
+body.is-mobile .jev-modal .setting-item-control button,
+body.is-mobile .jev-settings .setting-item-control button,
+body.is-mobile .jev-settings .setting-item-control input,
+body.is-mobile .jev-settings .setting-item-control textarea,
+body.is-mobile .jev-settings .setting-item-control select {
+	min-height: 44px;
+}
+
+body.is-mobile .jev-chev-btn,
+body.is-mobile .jev-more-btn,
+body.is-mobile .jev-settings .setting-item-control button,
+body.is-mobile .jev-actions .setting-item-control button {
+	min-width: 44px;
+}
+
+/* 窄窗（桌面侧栏以外的窄窗口）：命中区同样 ≥44px */
 @media (max-width: 375px) {
-	.jev-row {
+	.jev-actions .setting-item-control button {
 		min-height: 44px;
 	}
 
-	.jev-chev-btn {
-		width: 44px;
-		height: 44px;
-	}
-
+	.jev-chev-btn,
 	.jev-more-btn {
 		min-width: 44px;
-		min-height: 44px;
-	}
-
-	.jev-actions .setting-item-control button {
 		min-height: 44px;
 	}
 }
