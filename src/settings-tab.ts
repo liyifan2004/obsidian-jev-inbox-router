@@ -258,11 +258,11 @@ export class JevSettingTab extends PluginSettingTab {
 				const dot = row.createSpan({ cls: "jev-dot jev-ink" });
 				dot.style.setProperty("--jev-cat", preset.categories[0]?.color ?? "#7F8C99");
 
-				const main = row.createSpan({ cls: "jev-preset-main" });
-				main.createSpan({ cls: "jev-preset-name", text: preset.name });
-				main.createSpan({ cls: "jev-preset-desc", text: preset.description });
-
-				const meta = row.createSpan({
+				// 标题与元信息同一行（space-between），描述独占下一行
+				const content = row.createSpan({ cls: "jev-preset-content" });
+				const head = content.createSpan({ cls: "jev-preset-head" });
+				head.createSpan({ cls: "jev-preset-name", text: preset.name });
+				const meta = head.createSpan({
 					cls: "jev-preset-meta",
 					text: t("presetMeta", { count: preset.categories.length, folder: preset.inboxFolder }),
 				});
@@ -272,6 +272,12 @@ export class JevSettingTab extends PluginSettingTab {
 						.map((c) => `${c.key} ${c.label} → ${c.folder || t("vaultRoot")}`)
 						.join("\n")
 				);
+				content.createSpan({ cls: "jev-preset-desc", text: preset.description });
+
+				if (selected) {
+					const check = row.createSpan({ cls: "jev-preset-check", text: "✓" });
+					check.setAttribute("aria-hidden", "true");
+				}
 
 				row.addEventListener("click", () => {
 					this.selectedPresetId = preset.id;

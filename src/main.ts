@@ -169,14 +169,8 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				.setContent(
 					t("conflictBody", { name, folder: folder || t("vaultRoot") })
 				)
-				.addButton((btn) =>
-					btn
-						.setButtonText(t("conflictOverwrite"))
-						.setDestructive()
-						.onClick(() => {
-							finish("overwrite");
-						})
-				)
+				// 取消在左；破坏性动作放最右
+				.addCancelButton(t("cancel"))
 				.addButton((btn) =>
 					btn
 						.setButtonText(t("conflictRename"))
@@ -186,7 +180,15 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 							finish("rename");
 						})
 				)
-				.addCancelButton(t("cancel"))
+				.addButton((btn) => {
+					btn.buttonEl.addClass("mod-warning");
+					return btn
+						.setButtonText(t("conflictOverwrite"))
+						.setDestructive()
+						.onClick(() => {
+							finish("overwrite");
+						});
+				})
 				.setCloseCallback(() => {
 					finish("cancel");
 				})

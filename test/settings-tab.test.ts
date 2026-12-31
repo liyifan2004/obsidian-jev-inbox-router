@@ -143,10 +143,16 @@ describe("设置页声明式定义", () => {
 		expect(checked).toBeGreaterThan(0);
 	});
 
-	it("自定义块的内容画进的是还活着的容器", () => {
+	it("自定义块占满整行：行上有 jev-block-setting，内容画进 .jev-block 而不是 controlEl", () => {
 		const plugin = makePlugin(deepCopy(DEFAULT_SETTINGS));
 		const tab = makeTab(plugin);
 
+		const blockHosts = new Set([
+			"presetList",
+			"categoryList",
+			"categoryActions",
+			"settingsIntro",
+		]);
 		const items = flattenDefinitions(tab.getSettingDefinitions());
 
 		let checked = 0;
@@ -154,11 +160,24 @@ describe("设置页声明式定义", () => {
 			if (!item.render) continue;
 			const setting = new Setting(makeEl());
 			item.render(setting);
-			const control = setting.controlEl as unknown as { __detached?: boolean };
-			expect(control.__detached).not.toBe(true);
+			if (!blockHosts.has(item.name ?? "")) continue;
+
+			const settingEl = setting.settingEl as unknown as {
+				__classes: string[];
+				__children: Array<{ __visible?: Array<{ cls: string }> }>;
+			};
+			expect(settingEl.__classes).toContain("jev-block-setting");
+			const block = settingEl.__children.find((c) =>
+				(c.__visible ?? []).some((v) => v.cls === "jev-block")
+			);
+			expect(block).toBeDefined();
+			const controlChildren = (
+				setting.controlEl as unknown as { __children: unknown[] }
+			).__children;
+			expect(controlChildren).toHaveLength(0);
 			checked += 1;
 		}
-		expect(checked).toBeGreaterThan(0);
+		expect(checked).toBe(4);
 	});
 
 	it("每个设置项都真的挂上了控件", () => {

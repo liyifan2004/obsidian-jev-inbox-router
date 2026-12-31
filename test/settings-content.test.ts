@@ -86,8 +86,8 @@ function declarativeContent(tab: JevSettingTab): string[] {
 		if (!item.render) continue;
 		const setting = new Setting(makeStubElement());
 		item.render(setting);
-		out.push(...collectVisibleContent(setting.infoEl));
-		out.push(...collectVisibleContent(setting.controlEl));
+		// 自定义块画进整行宽的 .jev-block（settingEl 的子节点）；标准行仍在 infoEl/controlEl
+		out.push(...collectVisibleContent(setting.settingEl));
 	}
 	return out;
 }

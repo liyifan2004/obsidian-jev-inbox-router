@@ -30,17 +30,19 @@ export function confirmAction(
 	new ConfirmationModal(app)
 		.addClass("jev-modal")
 		.setTitle(options.title)
+		// 取消在左、确认在右（常规顺序）；ConfirmationModal 按调用顺序渲染按钮
 		.setContent(options.body)
-		.addButton((btn) =>
-			btn
+		.addCancelButton(t("cancel"))
+		.addButton((btn) => {
+			btn.buttonEl.addClass("mod-warning");
+			return btn
 				.setButtonText(options.confirmText)
 				.setDestructive()
 				.setCta()
 				.onClick(async () => {
 					await options.onConfirm();
-				})
-		)
-		.addCancelButton(t("cancel"))
+				});
+		})
 		.open();
 }
 

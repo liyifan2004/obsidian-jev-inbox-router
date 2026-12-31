@@ -14,9 +14,7 @@
 	   50% → 3.67:1、55% → 3.32:1、59% → 3.05:1、60% → 2.98:1（首次跌破 3:1）。
 	   数学临界是 60%；55% 是留出余量的保守取值，不要调高。 */
 	--jev-cat-mix: 55%;
-	/* 非选中概率条的填充：--text-muted 对轨道 --background-modifier-border
-	   实算 5.07:1（亮）/ 6.03:1（暗），远好于 --text-faint 的 2.13:1 / 2.20:1 */
-	--jev-bar-idle: var(--text-muted);
+	/* 非选中概率条的填充色在 .jev-modal 上按当前主题解析（见下） */
 	/* callout 标题色（中性灰）。Obsidian 不提供 --color-accent-rgb 一类的 RGB 三元组，
 	   无法从主题强调色派生，故留一个可被主题覆盖的变量。固定单值无法两主题都过 4.5:1
 	   （见 contrast-audit.mjs [5]），所以按主题分别给值：
@@ -97,7 +95,13 @@ body.theme-dark {
 }
 
 .jev-status.is-error {
-	color: var(--text-error, #e5534b);
+	color: var(--text-normal);
+	font-weight: 600;
+}
+
+/* 错误信息用正文色保证 ≥4.5:1，错误语义由圆点承担 */
+.jev-status.is-error .jev-dot {
+	background-color: var(--text-error);
 }
 
 .jev-status .jev-dot {
@@ -224,6 +228,8 @@ details.jev-route-block li {
 
 .jev-modal {
 	--jev-row-gap: 10px;
+	/* 在消费元素所在的主题作用域里解析 --text-muted，亮/暗主题各自生效 */
+	--jev-bar-idle: var(--text-muted);
 }
 
 /* 结论行：一屏的主角，去底色，靠字号 / 字重 / 发丝线分层 */
@@ -279,14 +285,17 @@ details.jev-route-block li {
 .jev-meta-line {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px 18px;
+	gap: 8px 18px;
 	padding: 12px 0;
 	border-bottom: 1px solid var(--background-modifier-border);
 	font-size: var(--font-ui-small);
 }
 
+/* 每个指标项是整体：内部不换行，整行才换行 */
 .jev-meta-line .jev-kv {
-	display: flex;
+	display: inline-flex;
+	flex-wrap: nowrap;
+	white-space: nowrap;
 	gap: 6px;
 	align-items: baseline;
 }
@@ -354,8 +363,9 @@ details.jev-route-block li {
 
 .jev-prob-fill {
 	height: 100%;
+	min-width: 2px;
 	border-radius: var(--radius-s);
-	background-color: var(--jev-bar-idle);
+	background-color: var(--jev-bar-idle, var(--text-muted));
 	transition: width 200ms ease;
 }
 
@@ -419,16 +429,27 @@ details.jev-route-block li {
 	align-items: center;
 	gap: 10px;
 	width: 100%;
+	height: auto;
 	min-height: 44px;
-	padding: 6px 12px;
+	padding: 8px 12px;
+	box-sizing: border-box;
 	cursor: pointer;
 	background: none;
+	box-shadow: none;
 	border: 0;
 	border-radius: 0;
 	border-bottom: 1px solid var(--background-modifier-border);
 	font: inherit;
 	color: inherit;
 	text-align: left;
+	white-space: normal;
+}
+
+/* 覆盖 Obsidian 全局 button:not(.clickable-icon) 的底色（选择器特异性更高） */
+.jev-picker-list .jev-row,
+.jev-preset-list .jev-preset-row {
+	background: none;
+	box-shadow: none;
 }
 
 .jev-row:last-child {
@@ -481,24 +502,32 @@ details.jev-route-block li {
 /* -------------------------------------------------------------- 设置页 */
 
 /*
- * 顶层自定义块（开场说明）。
+ * 声明式设置页的自定义块：占满整行。
  *
- * Obsidian 的 .setting-item 是两列网格（信息 | 控件）。
- * 顶层块的内容比默认控件宽，需要独占整行 ——
- * 否则开场说明会被挤在右半列里，读起来支离破碎。
+ * Obsidian 的 .setting-item 是横排两列（infoEl | controlEl）。
+ * 自定义块在 render 里给行加 .jev-block-setting 并隐藏 info/control，
+ * 内容画进整行宽的 .jev-block —— 否则会被挤在右侧约 300px 的窄列里。
  */
-.jev-intro-row {
+.jev-settings .setting-item.jev-block-setting {
 	display: block;
 }
 
-.jev-intro-row .setting-item-control {
-	justify-content: flex-start;
+.jev-settings .setting-item.jev-block-setting > .setting-item-info,
+.jev-settings .setting-item.jev-block-setting > .setting-item-control {
+	display: none;
+}
+
+.jev-block {
+	display: block;
 	width: 100%;
+	min-width: 0;
+	text-align: left;
 }
 
 .jev-settings .jev-intro {
 	color: var(--text-muted);
 	max-width: 46em;
+	text-align: left;
 }
 
 .jev-settings .jev-hint {
@@ -526,28 +555,38 @@ details.jev-route-block li {
 	gap: 10px;
 	min-height: 44px;
 	padding: 6px 10px;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
+	min-width: 0;
 }
 
-/* 独立的折叠按钮（不能把整行做成 <button>：行内含输入控件与开关） */
-.jev-chev-btn {
+.jev-cat-head > .checkbox-container,
+.jev-cat-head > .jev-toggle-label {
+	flex: 0 0 auto;
+}
+
+/* 独立的折叠按钮（不能把整行做成 <button>：行内含输入控件与开关）。
+   选择器特异性压过 Obsidian 全局 button:not(.clickable-icon) 的底色/高度。 */
+.jev-cat-head .jev-chev-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 44px;
-	height: 44px;
-	margin: -6px 0 -6px -6px;
+	width: 28px;
+	height: 28px;
+	min-height: 28px;
+	margin: 0;
 	padding: 0;
 	flex: 0 0 auto;
-	background: none;
+	background-color: transparent;
+	box-shadow: none;
 	border: 0;
 	border-radius: var(--radius-s);
 	color: var(--text-muted);
 	cursor: pointer;
 }
 
-.jev-chev-btn:hover {
-	background: var(--background-modifier-hover);
+.jev-cat-head .jev-chev-btn:hover {
+	background-color: var(--background-modifier-hover);
+	box-shadow: none;
 	color: var(--text-normal);
 }
 
@@ -581,11 +620,14 @@ details.jev-route-block li {
 
 .jev-cat-label-input {
 	flex: 0 1 180px;
+	min-width: 0;
 	font-weight: 600;
 	color: var(--text-normal);
 }
 
 .jev-cat-folder-preview {
+	flex: 0 1 auto;
+	min-width: 0;
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
@@ -610,8 +652,45 @@ details.jev-route-block li {
 	border-top: 1px solid var(--background-modifier-border);
 }
 
+/* 展开区子项：标签在上、控件在下单列堆叠 */
 .jev-cat-body .setting-item {
 	padding: 12px 0;
+	flex-direction: column;
+	align-items: stretch;
+	row-gap: 6px;
+}
+
+.jev-cat-body .setting-item-info {
+	margin-inline-end: 0;
+}
+
+.jev-cat-body .setting-item-name {
+	white-space: nowrap;
+}
+
+.jev-cat-body .setting-item-description {
+	white-space: normal;
+	line-height: 1.5;
+}
+
+.jev-cat-body .setting-item-control {
+	width: 100%;
+	max-width: none;
+	flex: 1 1 auto;
+	justify-content: flex-start;
+	text-align: left;
+	flex-wrap: wrap;
+	row-gap: 8px;
+}
+
+.jev-cat-body .setting-item-control input[type="text"],
+.jev-cat-body .setting-item-control select {
+	width: min(100%, 280px);
+}
+
+.jev-cat-body .setting-item-control textarea {
+	width: min(100%, 300px);
+	min-height: 7em;
 }
 
 /* 禁用态：不再用 opacity（会跌破 4.5:1，并把「停用」与「不重要」混淆） */
@@ -660,21 +739,40 @@ details.jev-route-block li {
 	margin-bottom: 12px;
 }
 
-/* 选中态：非颜色线索（字重 600 + aria-pressed），底色只用悬停面 */
-.jev-preset-row.is-selected {
-	background: var(--background-modifier-hover);
+/* 选中态：accent 描边 + 低透明 accent 底 + 行尾勾（不只靠底色） */
+.jev-preset-list .jev-preset-row.is-selected {
+	background-color: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+	box-shadow: inset 0 0 0 1px var(--interactive-accent);
 }
 
 .jev-preset-row.is-selected .jev-preset-name {
 	font-weight: 600;
 }
 
-.jev-preset-main {
+.jev-preset-row {
+	align-items: flex-start;
+	white-space: normal;
+}
+
+.jev-preset-row .jev-dot {
+	margin-top: 5px;
+}
+
+.jev-preset-content {
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
-	min-width: 0;
+	gap: 4px;
 	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.jev-preset-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 4px 12px;
+	flex-wrap: wrap;
+	min-width: 0;
 }
 
 .jev-preset-name {
@@ -685,30 +783,24 @@ details.jev-route-block li {
 .jev-preset-desc {
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
-	line-height: 1.45;
+	line-height: 1.5;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .jev-preset-meta {
-	margin-left: auto;
-	font-family: var(--font-monospace);
+	font-family: var(--font-interface);
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
 	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
 	flex: 0 0 auto;
 }
 
-/* 手机上描述与元信息允许换行堆叠 */
-@media (max-width: 375px) {
-	.jev-preset-row {
-		flex-wrap: wrap;
-	}
-
-	.jev-preset-meta {
-		margin-left: 18px;
-		white-space: normal;
-	}
+.jev-preset-check {
+	flex: 0 0 auto;
+	color: var(--text-normal);
+	font-weight: 700;
+	line-height: 1.4;
 }
 
 /* ------------------------------------------------------------ 响应式 */
@@ -743,16 +835,7 @@ details.jev-route-block li {
 }
 
 /* 手机（按 body.is-mobile，不按视口宽度：横屏 / 平板视口都会超过 375px）：
-   行高与命中区 44px，预设行允许换行堆叠 */
-body.is-mobile .jev-preset-row {
-	flex-wrap: wrap;
-}
-
-body.is-mobile .jev-preset-meta {
-	margin-left: 18px;
-	white-space: normal;
-}
-
+   行高与命中区 44px */
 body.is-mobile .jev-settings .setting-item {
 	flex-direction: column;
 	align-items: stretch;
@@ -788,6 +871,10 @@ body.is-mobile .jev-actions .setting-item-control button {
 	min-width: 44px;
 }
 
+body.is-mobile .jev-cat-body .setting-item-control textarea {
+	min-height: 7em;
+}
+
 /* 窄窗（桌面侧栏以外的窄窗口）：命中区同样 ≥44px */
 @media (max-width: 375px) {
 	.jev-actions .setting-item-control button {
@@ -799,4 +886,31 @@ body.is-mobile .jev-actions .setting-item-control button {
 		min-width: 44px;
 		min-height: 44px;
 	}
+}
+
+/* ------------------------------------------------------------ 按钮状态 */
+
+/* 禁用按钮：中性底 + --text-muted（不沿用强调色，对比度 ≥4.5:1） */
+.jev-settings .setting-item-control button:disabled,
+.jev-settings button.mod-cta:disabled {
+	background-color: var(--background-primary);
+	color: var(--text-muted);
+	border: 1px solid var(--background-modifier-border);
+	box-shadow: none;
+	opacity: 1;
+	cursor: not-allowed;
+}
+
+/* 确认框危险按钮：红边 + 正文色，浅/深色对比度 ≥4.5:1 */
+.jev-modal button.mod-warning,
+.jev-modal button.mod-destructive.mod-cta {
+	background-color: color-mix(in srgb, var(--text-error) 8%, var(--background-primary));
+	color: var(--text-normal);
+	border: 1px solid var(--text-error);
+	box-shadow: none;
+}
+
+.jev-modal button.mod-warning:hover,
+.jev-modal button.mod-destructive.mod-cta:hover {
+	background-color: color-mix(in srgb, var(--text-error) 14%, var(--background-primary));
 }

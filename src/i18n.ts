@@ -312,8 +312,7 @@ const en = {
 	autoRouteDesc:
 		"When on, notes landing in the index folder are judged automatically a few seconds after you stop editing. Try the manual commands a few times before turning this on.",
 	settingWatchScope: "Watch scope",
-	watchScopeDesc:
-		"Index folder: only notes inside the given folder. Whole vault: every new note gets judged (broader, use with care).",
+	watchScopeDesc: "Index folder only; whole vault judges every new note (use with care).",
 	optionWatchInbox: "Watch index folder only",
 	optionWatchVault: "Watch the whole vault",
 	settingIndexFolder: "Index folder (where new notes land)",
@@ -677,8 +676,7 @@ const zh: Record<keyof typeof en, string> = {
 	autoRouteDesc:
 		"开启后，落在 index 目录里的笔记在停止编辑若干秒后会被自动判断。建议先用手动命令试几次再打开。",
 	settingWatchScope: "监听范围",
-	watchScopeDesc:
-		"index 目录：只处理指定文件夹里的笔记。整个库：新建的笔记都会被判断（范围更大，慎用）。",
+	watchScopeDesc: "只处理 index 目录；「整个库」会判断每篇新笔记（慎用）。",
 	optionWatchInbox: "只监听 index 目录",
 	optionWatchVault: "监听整个库",
 	settingIndexFolder: "index 目录（新建笔记的落点）",
