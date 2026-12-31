@@ -59,8 +59,7 @@ const en = {
 	statusScanMoved: "Scan done, {count} moved",
 
 	// ---- 通知 ----
-	noticeMissingKey:
-		"Please fill in your API Key under Settings → JEV Inbox Router.",
+	noticeMissingKey: "Fill in your API Key in the plugin settings.",
 	noticeJudgeFailed: "JEV judgment failed: {message}",
 	noticeAutoRouteOn: "Auto routing enabled",
 	noticeAutoRouteOff: "Auto routing disabled",
@@ -80,14 +79,13 @@ const en = {
 	noticeDeletionCategoryMissing:
 		'No deletion category is set or it is disabled, so the "should delete" handling is not active. Set it under Settings → JEV Inbox Router → Auto routing.',
 	noticeMoveFailed: "Move failed: {message}",
-	noticeInboxEmpty: "No Markdown notes to process in ({folders}).",
+	noticeInboxEmpty: "No Markdown notes to process in {folders}.",
 	noticeScanProgress: "JEV processing… {index}/{total}\n{path}",
 	noticeScanSuggest:
 		"Scan complete: {total} notes · {suggested} suggestions · {skipped} skipped · {failed} failed",
 	noticeScanMoved:
 		"Scan complete: {total} notes · {moved} moved · {marked} marked only · {skipped} skipped · {failed} failed",
-	noticeNothingToUndo:
-		"Nothing to undo (only the most recent routes survive a restart).",
+	noticeNothingToUndo: "Nothing to undo.\nOnly the most recent routes survive a restart.",
 	noticeUndone: "Undone: {path} → {previousPath}",
 	noticeUndoneKeptEdits:
 		"Moved back: {path} → {previousPath} (content kept — the note was edited after routing)",
@@ -450,7 +448,7 @@ const zh: Record<keyof typeof en, string> = {
 	statusScanMoved: "扫描完成 {count} 篇已移动",
 
 	// ---- 通知 ----
-	noticeMissingKey: "请在 设置 → JEV Inbox Router 里填写 API Key。",
+	noticeMissingKey: "请在插件设置中填写 API Key。",
 	noticeJudgeFailed: "JEV 判断失败：{message}",
 	noticeAutoRouteOn: "自动分流已开启",
 	noticeAutoRouteOff: "自动分流已关闭",
@@ -466,13 +464,13 @@ const zh: Record<keyof typeof en, string> = {
 	noticeDeletionCategoryMissing:
 		"未指定删除类分类（或所选分类已停用），删除处置设置当前不会生效。请在 设置 → JEV Inbox Router → 自动分流 里指定。",
 	noticeMoveFailed: "移动失败：{message}",
-	noticeInboxEmpty: "收件箱里没有待处理的 Markdown 笔记（{folders}）",
+	noticeInboxEmpty: "收件箱里没有可处理的笔记：{folders}",
 	noticeScanProgress: "JEV 处理中… {index}/{total}\n{path}",
 	noticeScanSuggest:
 		"扫描完成：共 {total} 篇 · 已给出建议 {suggested} 条 · 跳过 {skipped} · 失败 {failed}",
 	noticeScanMoved:
 		"扫描完成：共 {total} 篇 · 移动 {moved} · 仅标记 {marked} · 跳过 {skipped} · 失败 {failed}",
-	noticeNothingToUndo: "没有可撤销的分流记录（插件重启后只保留最近几次）。",
+	noticeNothingToUndo: "没有可撤销的分流记录。\n（插件重启后只保留最近几次）",
 	noticeUndone: "已撤销：{path} → {previousPath}",
 	noticeUndoneKeptEdits: "已移回原位：{path} → {previousPath}（笔记在分流后被编辑过，内容未回滚）",
 	noticeUndoFailed: "撤销失败：找不到 {path}（可能已被移动或删除）。",

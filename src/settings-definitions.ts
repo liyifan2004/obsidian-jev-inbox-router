@@ -110,6 +110,11 @@ function renderBlock(
 			// 声明式设置页的 Setting 行是 `settingEl > (infoEl, controlEl)` 的横排布局。
 			// 自定义块不能画进 controlEl（会被挤在右侧窄列里）：
 			// 让整行退化为块级容器（CSS 隐藏 info/control），内容画进整行宽的 `.jev-block`。
+			// update() 会复用同一个 settingEl 重新执行 render：先清掉上一次自建的块，
+			// 否则每次交互都会再追加一份（旧状态残留）。
+			for (const old of Array.from(setting.settingEl.querySelectorAll(".jev-block"))) {
+				old.remove();
+			}
 			setting.settingEl.addClass("jev-block-setting");
 			// cls 打在**行**上（不是内容上）—— 布局规则要作用在这一行本身。
 			if (cls) setting.settingEl.addClass(cls);

@@ -283,8 +283,8 @@ details.jev-route-block li {
 
 /* 键值行：dt/dd 语义结构，压成一行，随字号与缩放自然换行 */
 .jev-meta-line {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 8px 18px;
 	padding: 12px 0;
 	border-bottom: 1px solid var(--background-modifier-border);
@@ -490,6 +490,18 @@ details.jev-route-block li {
 .jev-search,
 .jev-wide-input {
 	width: 100%;
+}
+
+/* API 组三个输入框统一宽度，容得下完整端点 URL */
+.jev-settings .jev-api-input {
+	width: 300px;
+	max-width: 100%;
+}
+
+.jev-inline-label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	white-space: nowrap;
 }
 
 .jev-empty {
@@ -808,7 +820,7 @@ details.jev-route-block li {
 /* 平板：键值行换行、设置项改上下堆叠 */
 @media (max-width: 768px) {
 	.jev-meta-line {
-		flex-direction: column;
+		grid-template-columns: 1fr;
 		gap: 4px;
 	}
 

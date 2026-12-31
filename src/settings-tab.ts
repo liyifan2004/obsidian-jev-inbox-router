@@ -159,7 +159,7 @@ export class JevSettingTab extends PluginSettingTab {
 		sink.row("API Key", t("apiKeyDesc"), (setting) => {
 			setting.addText((text) => {
 				text.inputEl.type = "password";
-				text.inputEl.addClass("text-input", "jev-wide-input");
+				text.inputEl.addClass("text-input", "jev-wide-input", "jev-api-input");
 				text.setPlaceholder(t("apiKeyPlaceholder"))
 					.setValue(this.draft.apiKey)
 					.onChange(async (v) => {
@@ -171,7 +171,7 @@ export class JevSettingTab extends PluginSettingTab {
 
 		sink.row(t("settingEndpoint"), t("endpointDesc", { endpoint: JEV_ENDPOINT }), (setting) => {
 			setting.addText((text) => {
-				text.inputEl.addClass("text-input");
+				text.inputEl.addClass("text-input", "jev-api-input");
 				text.setPlaceholder(JEV_ENDPOINT)
 					.setValue(this.draft.apiUrl)
 					.onChange(async (v) => {
@@ -183,7 +183,7 @@ export class JevSettingTab extends PluginSettingTab {
 
 		sink.row(t("settingModel"), t("modelDesc"), (setting) => {
 			setting.addText((text) => {
-				text.inputEl.addClass("text-input");
+				text.inputEl.addClass("text-input", "jev-api-input");
 				text.setPlaceholder("jev-latest")
 					.setValue(this.draft.model)
 					.onChange(async (v) => {
@@ -305,6 +305,11 @@ export class JevSettingTab extends PluginSettingTab {
 					toggle.toggleEl.setAttribute("title", t("ariaCreateFolders"));
 					return toggle;
 				});
+			// 开关配可见文字标签（此前只有 aria-label / tooltip）
+			setting.controlEl.createSpan({
+				cls: "jev-inline-label",
+				text: t("ariaCreateFolders"),
+			});
 		});
 
 		// ---- 应用（本节唯一 CTA）+ 还原 ----
@@ -602,6 +607,7 @@ export class JevSettingTab extends PluginSettingTab {
 
 		// 启用开关：Obsidian 原生外观，键盘可达
 		const toggleWrap = head.createDiv({ cls: "checkbox-container" });
+		if (cat.enabled) toggleWrap.addClass("is-enabled");
 		const toggleId = `jev-cat-toggle-${cat.key}`;
 		const toggle = toggleWrap.createEl("input", {
 			attr: {
@@ -611,9 +617,15 @@ export class JevSettingTab extends PluginSettingTab {
 			},
 		});
 		toggle.checked = cat.enabled;
+		// 点容器任意位置都切换（原生 checkbox 被样式隐藏，只有左侧 16px 可命中）
+		toggleWrap.addEventListener("click", (event) => {
+			if (event.target !== toggle) toggle.click();
+		});
 		// 同上：DOM 事件监听器不消费 Promise，用 void 显式标注。
 		toggle.addEventListener("change", () => {
 			cat.enabled = toggle.checked;
+			// Obsidian 开关的视觉状态类：缺它时滑块永远显示为关
+			toggleWrap.toggleClass("is-enabled", cat.enabled);
 			// 只切换禁用类，避免重渲染导致焦点丢失；颜色由 CSS 接管
 			card.toggleClass("is-disabled", !cat.enabled);
 			// 启用时补回 inline 颜色，禁用时移除让它回落到中性默认色

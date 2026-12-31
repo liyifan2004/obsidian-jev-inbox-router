@@ -352,7 +352,13 @@ export function makeStubElement(): HTMLElement {
 		__classes: [] as string[],
 		setText: () => undefined,
 		appendChild: () => el,
-		remove: () => undefined,
+		remove: () => {
+			const parent = el.__parent as { __children?: unknown[] } | undefined;
+			if (parent?.__children) {
+				parent.__children = parent.__children.filter((child) => child !== el);
+			}
+			(el.__detached as boolean) = true;
+		},
 		detach: () => undefined,
 		empty: () => {
 			// 清空自己：子节点一并失效（模拟真实 DOM 的 empty() 语义）
@@ -362,7 +368,23 @@ export function makeStubElement(): HTMLElement {
 			(el.__children as unknown[]).length = 0;
 		},
 		querySelector: () => null,
-		querySelectorAll: () => [],
+		querySelectorAll: (selector: string) => {
+			const className = selector.startsWith(".") ? selector.slice(1) : selector;
+			const out: unknown[] = [];
+			const walk = (node: Record<string, unknown>) => {
+				for (const child of (node.__children as Record<string, unknown>[] | undefined) ?? []) {
+					const visible = (child.__visible as Array<{ cls?: string }> | undefined) ?? [];
+					const classes = (child.__classes as string[] | undefined) ?? [];
+					const hasClass =
+						classes.includes(className) ||
+						visible.some((v) => (v.cls ?? "").split(/\s+/).includes(className));
+					if (hasClass) out.push(child);
+					walk(child);
+				}
+			};
+			walk(el);
+			return out;
+		},
 		addEventListener: () => undefined,
 		removeEventListener: () => undefined,
 		getBoundingClientRect: () => ({ left: 0, top: 0, bottom: 0, right: 0, width: 0, height: 0 }),
@@ -405,6 +427,7 @@ export function makeStubElement(): HTMLElement {
 			cls: opts?.cls ?? "",
 		});
 		// 挂到父节点，模拟真实 DOM 的父子关系。
+		(child as unknown as { __parent?: unknown }).__parent = el;
 		(el.__children as unknown[]).push(child);
 		return child;
 	};

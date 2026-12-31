@@ -223,6 +223,40 @@ describe("设置页声明式定义", () => {
 		expect(row?.desc).toBe(t("deletionCategoryDescNone"));
 	});
 
+	it("同一个 Setting 重复 render 不会累积 .jev-block（update() 后只渲染一份）", () => {
+		const plugin = makePlugin(deepCopy(DEFAULT_SETTINGS));
+		const tab = makeTab(plugin);
+		const item = flattenDefinitions(tab.getSettingDefinitions()).find(
+			(i) => i.name === "settingsIntro"
+		);
+		expect(item?.render).toBeDefined();
+		const setting = new Setting(makeEl());
+		item?.render?.(setting);
+		item?.render?.(setting);
+		const settingEl = setting.settingEl as unknown as {
+			__children: Array<{ __visible?: Array<{ cls: string }> }>;
+		};
+		const blocks = settingEl.__children.filter((c) =>
+			(c.__visible ?? []).some((v) => v.cls === "jev-block")
+		);
+		expect(blocks).toHaveLength(1);
+	});
+
+	it("启用中的分类开关容器带 is-enabled 类（否则滑块永远显示为关）", () => {
+		const plugin = makePlugin(deepCopy(DEFAULT_SETTINGS));
+		const tab = makeTab(plugin);
+		const item = flattenDefinitions(tab.getSettingDefinitions()).find(
+			(i) => i.name === "categoryList"
+		);
+		const setting = new Setting(makeEl());
+		item?.render?.(setting);
+		const toggles = Array.from(
+			setting.settingEl.querySelectorAll(".checkbox-container")
+		) as unknown as Array<{ __classes: string[] }>;
+		expect(toggles.length).toBe(DEFAULT_SETTINGS.categories.length);
+		expect(toggles.every((t) => t.__classes.includes("is-enabled"))).toBe(true);
+	});
+
 	it("getSettingDefinitions 可反复调用且结果稳定", () => {
 		const plugin = makePlugin(deepCopy(DEFAULT_SETTINGS));
 		const tab = makeTab(plugin);
