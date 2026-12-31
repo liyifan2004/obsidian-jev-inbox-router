@@ -6,7 +6,7 @@
 **交付面**：状态栏项、判断弹窗、分类／文件夹选择器、设置页分类卡、笔记内判断块
 **范围**：仅界面层。不改动判断逻辑、双门槛、缓存与撤销语义
 **已提供的证据**：`styles.css`、`src/modals.ts`、`src/settings-tab.ts`、`src/main.ts`、`src/note-writer.ts`、`src/constants.ts`；脚本实算的 WCAG 对比度；`design-preview.html`（近似主题的静态对照）
-**关键假设**：Obsidian 默认主题变量在各主题里语义稳定；插件的默认分类色由用户可改（因此规则必须对任意色值成立，而不是只对默认 6 色成立）；`minAppVersion 1.5.0`（Electron 25 / Chromium 114）支持 `color-mix()`
+**关键假设**：Obsidian 默认主题变量在各主题里语义稳定；插件的默认分类色由用户可改（因此规则必须对任意色值成立，而不是只对默认 6 色成立）；`minAppVersion 1.13.0` 支持 `color-mix()`
 
 > 本文件是「目标契约」，不是「现状描述」。现状与差距见 `UI-REVIEW.md`。
 

@@ -15,8 +15,8 @@ JEV Inbox Router 的长期维护依据。以**当前源码与可验证行为**�
 |---|---|
 | 用途 | 调用 JEV（TypeSafe System One）判断笔记归属分类，建议或自动移动到对应文件夹。**不生成内容** |
 | 目标用户 | 用收件箱工作流收集碎片信息的 Obsidian 用户 |
-| 兼容版本 | `minAppVersion: 1.5.0`，`isDesktopOnly: false`（**vault.process 的版本要求待核实，见 TR 记录**） |
-| 技术栈 | TypeScript 5.4 / esbuild 0.28 / vitest 5 / obsidian `^1.13.1`（devDependency） |
+| 兼容版本 | `minAppVersion: 1.13.0`，`isDesktopOnly: false` |
+| 技术栈 | TypeScript 5.4 / esbuild 0.28 / vitest 5 / obsidian `latest`（devDependency） |
 | 入口 | `src/main.ts`（`JevInboxRouterPlugin extends Plugin`）→ esbuild 打包为 `main.js` |
 | 验证命令 | `npm run verify` = typecheck + **lint** + lint:styles + vitest + build（2026-11-05 维护批次后：228 用例全绿，lint 0 问题） |
 | 持久化 | `data.json`：`{ settings, cache, undo }`（`PersistedData`，main.ts:13） |
@@ -31,8 +31,8 @@ JEV Inbox Router 的长期维护依据。以**当前源码与可验证行为**�
 | `rules.ts` | 纯规则：双门槛、删除类识别、路径归一、过短判断、状态栏视图 | note-writer(pct), i18n |
 | `note-writer.ts` | 判断块与 frontmatter 的生成/写入/剥离，判断输入净化 | constants, i18n |
 | `settings-normalize.ts` | data.json → 完整 `JevSettings` 的补齐与迁移 | constants |
-| `settings-tab.ts` | 设置页（API/组织方式/分类/自动/块/状态栏/维护 7 节）；**双轨**：声明式 `getSettingDefinitions()` + 命令式 `display()` fallback，共用同一批节实现 | presets, modals, main, settings-definitions |
-| `settings-definitions.ts` | 设置页的**单一事实来源**：RowSink 抽象（声明式 sink 收集定义 / 命令式 sink 画 DOM）+ 分组标题 + `deepCopy` | i18n |
+| `settings-tab.ts` | 设置页（API/组织方式/分类/自动/块/状态栏/维护 7 节）；声明式 `getSettingDefinitions()`（Obsidian 1.13+ 唯一路径） | presets, modals, main, settings-definitions |
+| `settings-definitions.ts` | 设置页的声明式定义构建器：分组标题、自定义块、行收集 + `deepCopy` | i18n |
 | `presets.ts` | 6 套组织方式预设 + key 重映射 | constants, i18n |
 | `modals.ts` | 判断详情 / 分类选择 / 文件夹选择 / 二次确认弹窗 | rules, i18n |
 | `i18n.ts` | zh/en 文案（按 `moment.locale()`），`t()` 插值 | — |
@@ -188,7 +188,7 @@ JEV Inbox Router 的长期维护依据。以**当前源码与可验证行为**�
 - **接受项**：建议模式下独立条目，同窗口期存在。
 - **撤销项**：移动成功后独立条目。
 - 三者均为真控件（role=button, tabindex），`onunload` 显式 detach。
-- **移动端降级**：`addStatusBarItem` 官方注明移动端不可用，`Platform.isMobileApp` 时不创建状态栏项，接受/撤销改为带按钮的常驻 Notice（`new Notice(DocumentFragment)`，1.5.0 起可用）。命令面板与右键菜单入口不变。
+- **移动端降级**：`addStatusBarItem` 官方注明移动端不可用，`Platform.isMobileApp` 时不创建状态栏项，接受/撤销改为带按钮的常驻 Notice（`new Notice(DocumentFragment)`，不受状态栏开关影响）。命令面板与右键菜单入口不变。
 - **实现**：`main.ts:182-317`（桌面）、`main.ts` 的 `showMobileActionNotice`（移动端）；样式 `styles.css`（DESIGN.md 为准）。
 - **状态**：**已实现**（桌面路径有源码证据；移动端路径未经真机验证，见"待核实清单"）；视觉规范见 `DESIGN.md` / `UI-REVIEW.md`。
 - **已知问题**：批量扫描结束后"接受"项属于最后一篇（ISS-008）。
@@ -199,7 +199,7 @@ JEV Inbox Router 的长期维护依据。以**当前源码与可验证行为**�
 - **关联**：F-007（移动动作）。
 
 ### F-019 分类选择器 / 文件夹选择器 / 确认弹窗
-- `CategoryPickerModal`（真按钮行 + 自动聚焦首行）、`FolderPickerModal`（原生 SuggestModal，模糊搜索，上限 200 条）、`ConfirmModal`（破坏性动作二次确认，setWarning）。
+- `CategoryPickerModal`（真按钮行 + 自动聚焦首行）、`FolderPickerModal`（原生 SuggestModal，模糊搜索，上限 200 条）、官方 `ConfirmationModal`（破坏性动作二次确认，`setDestructive`）。
 - **实现**：`modals.ts:187-326`。**已实现**；`SuggestModal.onOpen()` 必须调 super 的坑已修复并留注释（modals.ts:252）。
 
 ---
@@ -265,11 +265,10 @@ JEV Inbox Router 的长期维护依据。以**当前源码与可验证行为**�
 
 ### F-028 连接测试
 - 设置页「测试」按钮：用样例文本真实调用一次 classify，显示结果或错误。`settings-tab.ts:134-173`。**已实现**。
-- **已知问题**：`enabled` 变量在成功分支才检查 <2 分类，实际 classify 已抛错（逻辑冗余，无害）。
+- **行为**：分类少于 2 个时在调用 classify 前直接提示（不再落入通用失败）。
 
 ### F-029 维护动作
-- 清空判断缓存 / 恢复全部默认设置（含 API Key，⚠️不可撤销），均有 ConfirmModal。`settings-tab.ts:896-947`。**已实现**。
-- **已知问题**：「恢复全部默认」会重置 API Key 但不清 undo 栈（语义不对称，低风险）。
+- 清空判断缓存 / 恢复全部默认设置（含 API Key，⚠️不可撤销，同时清空判断缓存、保留撤销历史），均有官方 ConfirmationModal。**已实现**。
 
 ### F-030 i18n
 - zh/en 双语，跟随 Obsidian UI 语言（`moment.locale()`）；数据层（常量/预设）在模块加载时选快照，运行时切语言不重算。
@@ -294,19 +293,17 @@ JEV Inbox Router 的长期维护依据。以**当前源码与可验证行为**�
 | settings-normalize.test.ts | 24 | 迁移/校验（含布尔脏值） | — |
 | presets.test.ts | 13 | 预设/remap | — |
 | i18n.test.ts | 4 | t()/快照 | — |
-| settings-tab.test.ts | 13 | 设置页双轨一致性（行名/分组标题/控件类型逐项比对）+ deepCopy | settings-definitions |
+| settings-tab.test.ts | 9 | 设置页声明式定义结构（分组/控件/render 返回值）+ deepCopy | settings-definitions |
 | **合计** | **228** | | |
 | **无** | — | main.ts / modals.ts | 纯接线层，靠手工验证（README 已声明） |
 
 ## 7. 待核实清单（不得当已验证用）
 
-1. `vault.process()` 的最低 Obsidian 版本 vs `minAppVersion: 1.5.0`（调研中，见 docs/TECHNICAL_REFERENCES.md）。
 2. 移动端状态栏/Ribbon 实际表现（`isDesktopOnly: false` 下未实测）。
 3. `autoRouteRequireConfirm` 的弹窗在移动端/多窗口下的焦点行为。
 4. 真实 JEV 端点的计费与限流行为（README 计费数字未在本轮核对）。
 5. UI-REVIEW.md 中的实机待验项（键盘走查、触摸命中区、断点、reduced-motion、读屏）仍未实测。
-6. **设置页双轨的实机表现**（2026-11-05 引入）：1.13+ 的声明式渲染与 1.5.0–1.12 的命令式渲染，两者的分组标题、自定义块（分类卡片列表 / 预设列表）的实际布局差异未实测；
-7. **声明式路径下自定义块的 CSS 匹配**：1.13+ 的 group 由 Obsidian 渲染，`.jev-cat-list` / `.jev-preset-list` 等自定义类是否仍按预期生效，未实测。
+6. **声明式设置页自定义块的 CSS 匹配**：group 由 Obsidian 渲染，`.jev-cat-list` / `.jev-preset-list` 等自定义类是否仍按预期生效，未实测。
 
 ## 8. 交叉核对记录
 

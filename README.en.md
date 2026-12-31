@@ -19,9 +19,9 @@
 
 ## Installation
 
-In Obsidian, open **Settings → Community plugins → Browse**, search for `JEV Inbox Router`, install and enable it.
+JEV Inbox Router has been submitted to the Obsidian community plugin directory and is currently under review. Until it is approved, please use the manual installation below.
 
-Manual installation: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/liyifan2004/obsidian-jev-inbox-router/releases/latest), drop them into `.obsidian/plugins/jev-inbox-router/`, then reload Obsidian.
+Manual installation (requires **Obsidian 1.13.0 or later**): download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/liyifan2004/obsidian-jev-inbox-router/releases/latest), drop them into `.obsidian/plugins/jev-inbox-router/`, then reload Obsidian.
 
 On first use, paste your TypeSafe API key into the settings page ([get one here](https://console.typesafe.ai/settings/keys)).
 
@@ -31,9 +31,15 @@ On first use, paste your TypeSafe API key into the settings page ([get one here]
 - [Changelog](https://github.com/liyifan2004/obsidian-jev-inbox-router/releases)
 - [Issue tracker](https://github.com/liyifan2004/obsidian-jev-inbox-router/issues)
 
-## Privacy
+## Network usage
 
-Each judgment sends the note body (up to 6000 characters) to TypeSafe. The judgment block and `jev-*` fields written by the plugin are never sent. Details in the [user guide](docs/user-guide.en.md#known-limitations).
+| Item | Details |
+|---|---|
+| Remote service | `POST https://api.typesafe.ai/v1/systemone` (configurable in settings for a self-hosted proxy) |
+| Purpose | Classify the note to choose a destination; never generates or rewrites content |
+| What is sent | Note title, vault path, the first 4200 and last 1800 characters of the body (up to 6000), your own frontmatter, category names and criteria descriptions, and the API key in the request header |
+| What is not sent | The decision block and `jev-*` frontmatter fields written by the plugin |
+| How to turn it off | Clear the API Key, or keep Auto routing off (the default) and run no routing commands; the plugin then makes no network requests |
 
 ## License
 

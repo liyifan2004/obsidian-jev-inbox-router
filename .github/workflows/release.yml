@@ -42,6 +42,13 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # 发版路径与 CI 跑同一套门禁：lint / stylelint 不能只在 main 的 CI 上跑
+      - name: Lint
+        run: npm run lint
+
+      - name: CSS lint
+        run: npm run lint:styles
+
       - name: Tests
         run: npm run test
 

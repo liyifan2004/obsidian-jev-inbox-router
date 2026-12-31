@@ -25,7 +25,8 @@
 
 ## 安全边界
 
-- **永不删除文件。** 被判为「应该删除」的笔记只会被标记，或者按你的设置挪到一个文件夹。
+- **永不删除文件。** 被判为「应该删除」的笔记只会被标记，或者按你的设置挪到一个文件夹。哪个分类算「应该删除」在设置 → 自动分流 → 删除类分类里显式指定；未指定时会弹出提示。
+- **同名冲突不静默改名。** 目标文件夹已有同名笔记时会弹窗让你选择：覆盖（原文件移到回收站）、保留两者并改名、或取消。
 - **双门槛才自动移动。** 置信度（被选中选项的概率）和领先优势（首选 ÷ 次选）必须同时达标，否则只标记不移动。
 - 自动分流**默认关闭**。先手动用几次，确认判断可信再打开。
 - 判断结果按内容指纹缓存，内容没变不会重复调用。
@@ -97,7 +98,7 @@ npm run sync          # 复制到默认 vault 的 plugins 目录
 
 测试不需要 Obsidian 本体：`test/mocks/obsidian.ts` 是 API 桩，`test/helpers/fake-vault.ts` 是内存版库（含 `renameFile` 与 `processFrontMatter` 的行为）。`vitest.config.mts` 把 `obsidian` 这个 import 指到桩上。
 
-覆盖范围：判断规则与双门槛（`rules.ts`）、判断块与 frontmatter 的读写（`note-writer.ts`）、JEV 请求构造与错误重试（`jev-client.ts`）、完整分流流程 / 缓存 / 撤销 / 同名冲突（`router.ts`）、设置迁移（`settings-normalize.ts`）、设置页双轨一致性（`settings-tab.ts`）。`main.ts` 是纯接线层（命令注册、状态栏、事件订阅），未做单元测试。
+覆盖范围：判断规则与双门槛（`rules.ts`）、判断块与 frontmatter 的读写（`note-writer.ts`）、JEV 请求构造与错误重试（`jev-client.ts`）、完整分流流程 / 缓存 / 撤销 / 同名冲突（`router.ts`）、设置迁移（`settings-normalize.ts`）、设置页声明式定义结构与可见内容（`settings-tab.ts`）。`main.ts` 是纯接线层（命令注册、状态栏、事件订阅），未做单元测试。
 
 ### 配套工具
 

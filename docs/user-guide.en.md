@@ -25,7 +25,8 @@ Category names, criteria descriptions, and target folders are all editable in th
 
 ## Safety boundaries
 
-- **Never deletes files.** Notes judged "should be deleted" are only flagged, or moved to a dedicated folder per your settings.
+- **Never deletes files.** Notes judged "should be deleted" are only flagged, or moved to a dedicated folder per your settings. The deletion category is chosen explicitly under Settings → Auto routing → Deletion category; you are notified when it is not set.
+- **Name conflicts are never silent.** When the target folder already has a note with the same name, a dialog lets you choose: Overwrite (existing file moves to trash), Keep both and rename the new note, or Cancel.
 - **Double gate before auto-move.** Both confidence (probability of the chosen option) and lead margin (top ÷ runner-up) must pass, otherwise the note is only flagged.
 - Auto-routing is **off by default**. Try it manually a few times first; enable it once you trust the judgments.
 - Results are cached by content fingerprint; unchanged content is never re-judged.
@@ -99,7 +100,7 @@ npm run sync          # copy build artifacts into the default vault's plugins fo
 
 Tests don't need Obsidian itself: `test/mocks/obsidian.ts` is an API stub, and `test/helpers/fake-vault.ts` is an in-memory vault (with `renameFile` and `processFrontMatter` semantics). `vitest.config.mts` maps the `obsidian` import to the stub.
 
-Coverage: judgment rules & double gate (`rules.ts`), judgment block & frontmatter I/O (`note-writer.ts`), JEV request building & error retry (`jev-client.ts`), the full routing flow / cache / undo / name conflicts (`router.ts`), settings migration (`settings-normalize.ts`), settings tab dual-track consistency (`settings-tab.ts`). `main.ts` is pure wiring (command registration, status bar, event subscriptions) and is not unit-tested.
+Coverage: judgment rules & double gate (`rules.ts`), judgment block & frontmatter I/O (`note-writer.ts`), JEV request building & error retry (`jev-client.ts`), the full routing flow / cache / undo / name conflicts (`router.ts`), settings migration (`settings-normalize.ts`), declarative settings structure and visible content (`settings-tab.ts`). `main.ts` is pure wiring (command registration, status bar, event subscriptions) and is not unit-tested.
 
 ### Companion tools
 
