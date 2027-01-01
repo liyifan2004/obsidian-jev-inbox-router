@@ -70,6 +70,21 @@ export function showHintedNotice(message: string, hint: string, timeout = 6000):
 type ConfirmIcon = "alert-triangle" | "trash-2" | "rotate-ccw" | "type" | "database";
 
 /**
+ * 给按钮加上 lucide 图标，同时保留文字。
+ *
+ * Obsidian 的 `ButtonComponent.setIcon()` 会清掉按钮文字；先 `setButtonText`
+ * 再 `setIcon` 会得到无文字纯图标按钮。这里改为手动 prepend 一个图标 span，
+ * 文字与图标同时存在（图标只是冗余线索，文字才是按钮的可见名称）。
+ */
+export function addButtonIcon(btn: { buttonEl?: HTMLElement | null }, icon: ConfirmIcon): void {
+	const el = btn.buttonEl;
+	if (!el || typeof el.prepend !== "function") return;
+	const iconEl = el.createSpan({ cls: "jev-btn-icon" });
+	setIcon(iconEl, icon);
+	el.prepend(iconEl);
+}
+
+/**
  * 中危破坏性动作的二次确认（确认框必须写出具体后果）。
  *
  * 使用 Obsidian 1.13.0 官方 `ConfirmationModal`：原生按钮行、焦点顺序、
@@ -91,16 +106,17 @@ export function confirmAction(
 		.setTitle(options.title)
 		.setContent(options.body)
 		.addCancelButton(t("cancel"))
-		.addButton((btn) =>
-			btn
+		.addButton((btn) => {
+			const handler = btn
 				.setButtonText(options.confirmText)
 				.setDestructive()
 				.setCta()
-				.setIcon(options.confirmIcon ?? "alert-triangle")
 				.onClick(async () => {
 					await options.onConfirm();
-				})
-		)
+				});
+			addButtonIcon(btn, options.confirmIcon ?? "alert-triangle");
+			return handler;
+		})
 		.open();
 }
 
@@ -134,17 +150,18 @@ export function confirmHighRiskAction(
 		})
 		.addButton((btn) => {
 			confirmButton = btn;
-			return btn
+			const handler = btn
 				.setButtonText(options.confirmText)
 				.setDestructive()
 				.setCta()
-				.setIcon("alert-triangle")
 				.setDisabled(true)
 				.onClick(async () => {
 					if (!confirmed) return true;
 					await options.onConfirm();
 					return undefined;
 				});
+			addButtonIcon(btn, "alert-triangle");
+			return handler;
 		})
 		.open();
 }
@@ -322,24 +339,24 @@ export class JevDecisionModal extends Modal {
 			row.createDiv({ cls: "jev-prob-val", text: pct(r.p) });
 		}
 
-		// ---- 操作行：一个 CTA + 换个去向 + 先不动 + ⋯ ----
+		// ---- 操作行：一个 CTA + 换个去向 + 先不动 + ⋯（⋯ 只放无害的工具动作） ----
 		const actions = contentEl.createDiv({ cls: "jev-actions" });
 		const canAct = this.file !== null;
+		const prominent = gate.passed && d.confidence > 0;
 		const ctaText = d.targetFolder
 			? t("ctaMoveTo", { folder: d.targetFolder })
 			: t("ctaMoveToRoot");
 
 		new Setting(actions)
-			.addButton((b) =>
-				b
-					.setButtonText(ctaText)
-					.setCta()
-					.setDisabled(!canAct)
-					.onClick(async () => {
-						this.close();
-						await this.actions.moveToFolder(d.targetFolder);
-					})
-			)
+			.addButton((b) => {
+				const button = b.setButtonText(ctaText).setDisabled(!canAct);
+				// 未过门槛 / 0% 概率：降级为次要按钮（仍可点，但不再抢主操作权重）
+				if (prominent) button.setCta();
+				return button.onClick(async () => {
+					this.close();
+					await this.actions.moveToFolder(d.targetFolder);
+				});
+			})
 			.addButton((b) =>
 				b
 					.setButtonText(t("btnOther"))
@@ -360,9 +377,24 @@ export class JevDecisionModal extends Modal {
 				b.extraSettingsEl.setAttribute("aria-label", t("moreActions"));
 				b.onClick(() => this.openMoreMenu(b.extraSettingsEl));
 			});
+
+		// ---- 中危动作独立成行：移除判断信息块不再和普通工具挤在同一个 ⋯ 里 ----
+		const dangerRow = contentEl.createDiv({ cls: "jev-danger-row" });
+		const removeBtn = dangerRow.createEl("button", {
+			cls: "jev-text-danger-btn",
+			attr: { type: "button" },
+		});
+		removeBtn.disabled = !canAct;
+		const removeIcon = removeBtn.createSpan({ cls: "jev-btn-icon" });
+		setIcon(removeIcon, "trash-2");
+		removeBtn.createSpan({ text: t("menuRemoveBlock") });
+		removeBtn.addEventListener("click", () => {
+			this.close();
+			void this.actions.removeBlock();
+		});
 	}
 
-	/** 用按钮的实际位置弹出菜单，键盘激活也能正常弹出 */
+	/** 用按钮的实际位置弹出菜单，键盘激活也能正常弹出（只放无害的工具动作） */
 	private openMoreMenu(anchor: HTMLElement): void {
 		const menu = new Menu();
 		menu.addItem((item) =>
@@ -372,15 +404,6 @@ export class JevDecisionModal extends Modal {
 				.onClick(() => {
 					this.close();
 					void this.actions.reroute();
-				})
-		);
-		menu.addItem((item) =>
-			item
-				.setTitle(t("menuRemoveBlock"))
-				.setIcon("trash")
-				.onClick(() => {
-					this.close();
-					void this.actions.removeBlock();
 				})
 		);
 		menu.addItem((item) =>
@@ -417,6 +440,9 @@ export class JevDecisionModal extends Modal {
 export interface CategoryPickerOptions {
 	currentKey: string | null;
 	deletionKey: string | null;
+	/** 正在被移动的笔记（全局入口打开时，必须说清在改哪一篇） */
+	noteName?: string | null;
+	notePath?: string | null;
 	onChoose: (categoryKey: string) => void;
 	onOpenSettings: () => void;
 }
@@ -435,6 +461,22 @@ export class CategoryPickerModal extends Modal {
 		await super.onOpen();
 		this.contentEl.addClass("jev-modal", "jev-picker-modal");
 		this.titleEl.setText(t("pickerTitle"));
+
+		if (this.options.noteName || this.options.notePath) {
+			const noteLine = this.contentEl.createDiv({ cls: "jev-note-line is-present" });
+			const noteIcon = noteLine.createSpan({ cls: "jev-note-icon" });
+			setIcon(noteIcon, "file-text");
+			noteLine.createSpan({
+				cls: "jev-note-prefix",
+				text: t("pickerMovingPrefix"),
+			});
+			if (this.options.noteName) {
+				noteLine.createSpan({ cls: "jev-note-name", text: this.options.noteName });
+			}
+			if (this.options.notePath) {
+				noteLine.createSpan({ cls: "jev-note-path", text: this.options.notePath });
+			}
+		}
 
 		const enabled = this.categories.filter((c) => c.enabled);
 		if (enabled.length === 0) {

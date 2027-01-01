@@ -19,6 +19,7 @@ const en = {
 	expand: "Expand",
 	collapse: "Collapse",
 	enable: "Enabled",
+	disable: "Disabled",
 	folderMissing: " (missing)",
 
 	// ---- 命令与菜单 ----
@@ -186,6 +187,7 @@ const en = {
 	menuReroute: "Re-judge",
 	menuRemoveBlock: "Remove decision block",
 	pickerTitle: "Choose a destination category",
+	pickerMovingPrefix: "Moving:",
 	pickerOriginalTag: "Current",
 	pickerCriteriaFallback: "No criteria — judged by category name",
 	pickerDeletionNotice:
@@ -202,7 +204,7 @@ const en = {
 		'Keep both renames the incoming note to "{renamed}" and keeps the existing one.',
 	conflictOverwriteLine: 'Overwrite moves the existing "{name}" to the trash.',
 	conflictCancel: "Skip this note (leave it in place)",
-	conflictOverwrite: "Overwrite",
+	conflictOverwrite: "Overwrite (old note to trash)",
 	conflictRename: "Keep both (rename new)",
 	removeBlockTitle: "Remove decision block",
 	removeBlockBody:
@@ -484,6 +486,7 @@ const zh: Record<keyof typeof en, string> = {
 	expand: "展开",
 	collapse: "收起",
 	enable: "启用",
+	disable: "停用",
 	folderMissing: "（不存在）",
 
 	// ---- 命令与菜单 ----
@@ -640,6 +643,7 @@ const zh: Record<keyof typeof en, string> = {
 	menuReroute: "重新判断",
 	menuRemoveBlock: "移除判断信息块",
 	pickerTitle: "选择去向分类",
+	pickerMovingPrefix: "将移动：",
 	pickerOriginalTag: "原判",
 	pickerCriteriaFallback: "未填写判据，按分类名判断",
 	pickerDeletionNotice:
@@ -655,7 +659,7 @@ const zh: Record<keyof typeof en, string> = {
 	conflictRenameLine: "选「保留两者」会把这篇新笔记改名为「{renamed}」，原笔记保留。",
 	conflictOverwriteLine: "选「覆盖」会把已有的「{name}」移到回收站。",
 	conflictCancel: "跳过这篇（保持原位）",
-	conflictOverwrite: "覆盖",
+	conflictOverwrite: "覆盖（旧笔记到回收站）",
 	conflictRename: "保留两者（新笔记改名）",
 	removeBlockTitle: "移除判断信息块",
 	removeBlockBody:

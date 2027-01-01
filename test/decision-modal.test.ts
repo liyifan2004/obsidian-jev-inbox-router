@@ -87,6 +87,8 @@ describe("JevDecisionModal", () => {
 		expect(text).toContain(criteria);
 		expect(text).toContain(t("decisionCriteriaCopy"));
 		expect(text).toContain(t("gatePassed"));
+		// 中危动作独立成行，不藏在 ⋯ 菜单里
+		expect(text).toContain(t("menuRemoveBlock"));
 		const actions = __createdSettings.find((s) => s.controls.includes("button"));
 		expect(actions?.buttons.map((b) => b.text)).toContain(t("btnStay"));
 	});
@@ -148,6 +150,8 @@ describe("CategoryPickerModal", () => {
 			{
 				currentKey: options.currentKey ?? null,
 				deletionKey: options.deletionKey ?? null,
+				noteName: "周会记录",
+				notePath: "Inbox/周会记录.md",
 				onChoose: () => undefined,
 				onOpenSettings: () => undefined,
 			}
@@ -158,7 +162,7 @@ describe("CategoryPickerModal", () => {
 		return { modal, visible: collectVisibleContent(modal.contentEl) };
 	}
 
-	it("每行带判据首句，标出原判，删除类带警示", async () => {
+	it("每行带判据首句，标出原判，删除类带警示，并显示被移动的笔记", async () => {
 		const settings = deepCopy(DEFAULT_SETTINGS);
 		const { visible } = await openPicker({
 			categories: settings.categories,
@@ -166,6 +170,9 @@ describe("CategoryPickerModal", () => {
 			deletionKey: "F",
 		});
 		const text = visible.join("\n");
+		expect(text).toContain(t("pickerMovingPrefix"));
+		expect(text).toContain("周会记录");
+		expect(text).toContain("Inbox/周会记录.md");
 		expect(text).toContain(settings.categories[1].description);
 		expect(text).toContain(t("pickerOriginalTag"));
 		expect(text).toContain(t("pickerDeletionNotice"));
@@ -175,6 +182,7 @@ describe("CategoryPickerModal", () => {
 		const empty = await openPicker({ categories: [] });
 		expect(empty.visible.join("\n")).toContain(t("pickerEmptyNone"));
 		expect(empty.visible.join("\n")).toContain(t("pickerOpenSettings"));
+		expect(empty.visible.join("\n")).toContain(t("pickerMovingPrefix"));
 
 		const disabled = deepCopy(DEFAULT_SETTINGS).categories.map((c) => ({
 			...c,

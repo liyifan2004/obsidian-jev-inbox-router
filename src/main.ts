@@ -16,6 +16,7 @@ import {
 	FolderPickerModal,
 	JevDecisionModal,
 	NotePickerModal,
+	addButtonIcon,
 	buildFragment,
 	confirmAction,
 	showActionNotice,
@@ -224,13 +225,14 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 						})
 				)
 				.addButton((btn) => {
-					return btn
+					const handler = btn
 						.setButtonText(t("conflictOverwrite"))
 						.setDestructive()
-						.setIcon("trash-2")
 						.onClick(() => {
 							finish("overwrite");
 						});
+					addButtonIcon(btn, "trash-2");
+					return handler;
 				})
 				.setCloseCallback(() => {
 					finish("cancel");
@@ -1321,6 +1323,8 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 					new CategoryPickerModal(this.app, this.settings.categories, {
 						currentKey: result.decision.categoryKey,
 						deletionKey: resolveDeletionKey(this.settings),
+						noteName: file.basename,
+						notePath: file.path,
 						onChoose: (key) => {
 							const category = this.settings.categories.find((c) => c.key === key);
 							if (category) void this.moveFileTo(file, category.folder);

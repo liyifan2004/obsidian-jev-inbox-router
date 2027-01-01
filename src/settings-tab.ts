@@ -871,12 +871,21 @@ export class JevSettingTab extends PluginSettingTab {
 			if (event.target !== toggle) toggle.click();
 		});
 		// 同上：DOM 事件监听器不消费 Promise，用 void 显式标注。
+		let toggleLabelEl: HTMLElement | null = null;
+		toggleLabelEl = toggleBox.createEl("label", {
+			cls: "jev-toggle-label",
+			text: cat.enabled ? t("enable") : t("disable"),
+			attr: { for: toggleId },
+		});
 		toggle.addEventListener("change", () => {
 			cat.enabled = toggle.checked;
 			// Obsidian 开关的视觉状态类：缺它时滑块永远显示为关
 			toggleWrap.toggleClass("is-enabled", cat.enabled);
 			// 只切换禁用类，避免重渲染导致焦点丢失；颜色由 CSS 接管
 			card.toggleClass("is-disabled", !cat.enabled);
+			if (toggleLabelEl) {
+				toggleLabelEl.setText(cat.enabled ? t("enable") : t("disable"));
+			}
 			// 启用时补回 inline 颜色，禁用时移除让它回落到中性默认色
 			if (cat.enabled) {
 				dot.style.setProperty("--jev-cat", cat.color);
@@ -884,11 +893,6 @@ export class JevSettingTab extends PluginSettingTab {
 				dot.style.removeProperty("--jev-cat");
 			}
 			void this.commit();
-		});
-		toggleBox.createEl("label", {
-			cls: "jev-toggle-label",
-			text: t("enable"),
-			attr: { for: toggleId },
 		});
 
 		if (!isOpen) return;
@@ -914,7 +918,6 @@ export class JevSettingTab extends PluginSettingTab {
 			setting.addButton((b) =>
 				b
 					.setButtonText(cat.folder ? cat.folder : t("rootParens"))
-					.setIcon("folder")
 					.setTooltip(t("ariaPickFolder", { label: cat.label }))
 					.onClick(() => {
 						new FolderPickerModal(this.app, this.folders, (folder) => {
@@ -1139,7 +1142,6 @@ export class JevSettingTab extends PluginSettingTab {
 					setting.addButton((b) =>
 						b
 							.setButtonText(this.draft.indexFolder || t("rootParens"))
-							.setIcon("folder")
 							.onClick(() => {
 								new FolderPickerModal(this.app, this.folders, (folder) => {
 									const clean = folder.trim();
@@ -1190,6 +1192,7 @@ export class JevSettingTab extends PluginSettingTab {
 					await this.commit();
 				});
 			});
+			if (autoOff) disableRow(setting);
 		});
 
 		sink.row(t("settingConfidence"), t("confidenceDesc"), (setting) => {
@@ -1204,6 +1207,7 @@ export class JevSettingTab extends PluginSettingTab {
 					await this.commit();
 				},
 			});
+			if (autoOff) disableRow(setting);
 		});
 
 		sink.row(t("settingMargin"), t("marginDesc"), (setting) => {
@@ -1218,6 +1222,7 @@ export class JevSettingTab extends PluginSettingTab {
 					await this.commit();
 				},
 			});
+			if (autoOff) disableRow(setting);
 		});
 
 		sink.row(t("settingLowValue"), t("lowValueDesc"), (setting) => {
@@ -1227,6 +1232,7 @@ export class JevSettingTab extends PluginSettingTab {
 					await this.commit();
 				})
 			);
+			if (autoOff) disableRow(setting);
 		});
 	}
 
@@ -1240,8 +1246,14 @@ export class JevSettingTab extends PluginSettingTab {
 			(setting) => {
 				if (missing) {
 					setting.settingEl.addClass("jev-row-warning");
-					const icon = setting.infoEl.createSpan({ cls: "jev-warn-icon" });
+					// 图标塞进描述文字行内（而不是追加到 infoEl 末尾掉到下一行）
+					const descEl = setting.descEl as HTMLElement | undefined;
+					const host = descEl ?? setting.infoEl;
+					const icon = host.createSpan({ cls: "jev-warn-icon" });
 					setIcon(icon, "alert-triangle");
+					if (descEl && typeof descEl.prepend === "function") {
+						descEl.prepend(icon);
+					}
 				}
 				setting.addDropdown((d) => {
 					const options: Record<string, string> = {
@@ -1411,7 +1423,6 @@ export class JevSettingTab extends PluginSettingTab {
 				setting.addButton((b) =>
 					b
 						.setButtonText(t("clearCacheBtn"))
-						.setIcon("database")
 						.onClick(() => this.clearCacheWithUndo())
 				);
 			}
@@ -1423,7 +1434,6 @@ export class JevSettingTab extends PluginSettingTab {
 				b
 					.setButtonText(t("confirmRestoreAllBtn"))
 					.setDestructive()
-					.setIcon("alert-triangle")
 					.onClick(() => this.confirmRestoreAll())
 			);
 		});
