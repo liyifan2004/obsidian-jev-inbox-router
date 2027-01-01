@@ -1,6 +1,6 @@
 {
   "name": "obsidian-jev-inbox-router",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Obsidian plugin: route incoming notes to the right folder using JEV (TypeSafe System One) typed decisions.",
   "main": "main.js",
   "scripts": {
