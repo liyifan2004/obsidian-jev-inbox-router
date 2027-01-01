@@ -8,13 +8,19 @@
 /* ---------------------------------------------------- 插件自有的设计令牌 */
 
 :root {
-	/* color-mix 引用了 --jev-cat，必须有默认值：未定义会让整条声明在计算值阶段失效 */
+	/* --jev-cat 是分类色的唯一入口：由 TS 内联到元素，必须有默认值 */
 	--jev-cat: #7f8c99;
-	/* 亮色向文字色折算的比例。实算（亮色次级面 #f2f6f9 上最差分类 D）：
-	   50% → 3.67:1、55% → 3.32:1、59% → 3.05:1、60% → 2.98:1（首次跌破 3:1）。
-	   数学临界是 60%；55% 是留出余量的保守取值，不要调高。 */
+	/* 分类色向正文色折算：任意用户色在浅色下都可能对白底不足 3:1
+	   （默认橙 #FF8A3D 仅 2.35:1），折算后 8 色全部 ≥3:1。55% 为实算后的保守值。 */
 	--jev-cat-mix: 55%;
-	/* 非选中概率条的填充色在 .jev-modal 上按当前主题解析（见下） */
+	/* 语义文字色按主题分别取值，保证浅/深底都 ≥4.5:1（白底实测）：
+	   亮色 ok 6.61 / warn 6.80 / error 6.54；暗色 ok 7.10 / warn 8.43 / error 6.22（对 #232323） */
+	--jev-text-ok: #0b6b3a;
+	--jev-text-warn: #8a4b00;
+	--jev-text-error: #b3261e;
+	/* 主操作 / 危险操作实心按钮：白字对比度分别 5.58:1 / 6.54:1（浅色） */
+	--jev-accent-cta: #6c56c4;
+	--jev-danger-cta: #b3261e;
 	/* callout 标题色（中性灰）。Obsidian 不提供 --color-accent-rgb 一类的 RGB 三元组，
 	   无法从主题强调色派生，故留一个可被主题覆盖的变量。固定单值无法两主题都过 4.5:1
 	   （见 contrast-audit.mjs [5]），所以按主题分别给值：
@@ -24,15 +30,18 @@
 
 body.theme-dark {
 	--jev-cat-mix: 85%;
+	--jev-text-ok: #4cc38a;
+	--jev-text-warn: #f0b429;
+	--jev-text-error: #ff7a7a;
+	--jev-accent-cta: var(--interactive-accent);
 	--jev-callout-rgb: 179, 188, 198;
 }
 
-/* 分类折算色：任意用户色都按主题向正文色折算后使用 */
+/* 分类折算色：任意用户色都按主题向正文色折算后使用（图形对比度 ≥3:1） */
 .jev-ink {
 	background-color: color-mix(in srgb, var(--jev-cat) var(--jev-cat-mix), var(--text-normal));
 }
 
-/* 不支持 color-mix 时退回原色（Obsidian 1.5+ 不需要，保留降级） */
 @supports not (background-color: color-mix(in srgb, red 50%, blue)) {
 	.jev-ink {
 		background-color: var(--jev-cat);
@@ -91,7 +100,7 @@ body.theme-dark {
 }
 
 .jev-status.is-warn {
-	color: var(--text-warning, #d9a400);
+	color: var(--jev-text-warn);
 }
 
 .jev-status.is-error {
@@ -101,12 +110,29 @@ body.theme-dark {
 
 /* 错误信息用正文色保证 ≥4.5:1，错误语义由圆点承担 */
 .jev-status.is-error .jev-dot {
-	background-color: var(--text-error);
+	background-color: var(--jev-text-error);
+}
+
+/* 自动分流常驻指示：圆点用强调色，与就绪态的灰色区分 */
+.jev-status.is-autoroute .jev-dot {
+	background-color: var(--interactive-accent);
 }
 
 .jev-status .jev-dot {
 	width: 8px;
 	height: 8px;
+}
+
+/* 「可点」在静止态也有线索：常驻一个小箭头，hover 才露出文字提示 */
+.jev-status .jev-hint-icon {
+	display: inline-flex;
+	margin-left: -2px;
+	color: var(--text-muted);
+}
+
+.jev-status .jev-hint-icon .svg-icon {
+	width: 12px;
+	height: 12px;
 }
 
 /* hover / focus 时才露出「查看判断详情」提示 */
@@ -232,6 +258,48 @@ details.jev-route-block li {
 	--jev-bar-idle: var(--text-muted);
 }
 
+/* 被判断的笔记：全局入口打开时必须先看到「在说哪一篇」 */
+.jev-note-line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	padding-bottom: 10px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.jev-note-line .jev-note-icon {
+	display: inline-flex;
+	align-items: center;
+	color: var(--text-muted);
+}
+
+.jev-note-line .jev-note-icon .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+
+.jev-note-line .jev-note-name {
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	font-weight: 600;
+}
+
+.jev-note-line .jev-note-path {
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 100%;
+}
+
+.jev-note-line.is-missing {
+	color: var(--jev-text-warn);
+}
+
 /* 结论行：一屏的主角，去底色，靠字号 / 字重 / 发丝线分层 */
 .jev-conclusion {
 	display: flex;
@@ -261,16 +329,17 @@ details.jev-route-block li {
 
 .jev-conclusion .jev-target {
 	display: inline-flex;
-	align-items: baseline;
-	gap: 8px;
+	align-items: center;
+	gap: 6px;
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
 }
 
 .jev-conclusion .jev-target .jev-path {
 	color: var(--text-normal);
-	font-family: var(--font-monospace);
-	font-size: var(--font-ui-smaller);
+	font-family: var(--font-interface);
+	font-size: var(--font-ui-small);
+	font-weight: 600;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -278,7 +347,108 @@ details.jev-route-block li {
 }
 
 .jev-arrow {
+	display: inline-flex;
+	align-items: center;
 	color: var(--text-faint);
+}
+
+.jev-arrow .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+
+/* 门槛状态：单独一枚徽标，不只靠颜色（图标 + 文字） */
+.jev-gate-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin-left: auto;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.4;
+	white-space: normal;
+}
+
+.jev-gate-badge .jev-gate-icon {
+	display: inline-flex;
+	align-items: center;
+	flex: 0 0 auto;
+}
+
+.jev-gate-badge .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+
+.jev-gate-badge.is-passed {
+	color: var(--jev-text-ok);
+}
+
+.jev-gate-badge.is-failed {
+	color: var(--jev-text-error);
+}
+
+/* 判据：送进模型的那段话，可读可复制 */
+.jev-criteria {
+	margin: 12px 0;
+	padding: 8px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+}
+
+.jev-criteria-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 4px;
+}
+
+.jev-criteria-label {
+	font-size: var(--font-ui-smaller);
+	font-weight: 600;
+	color: var(--text-muted);
+}
+
+.jev-criteria-text {
+	font-size: var(--font-ui-small);
+	line-height: 1.55;
+	color: var(--text-normal);
+	white-space: pre-wrap;
+	text-wrap: pretty;
+	user-select: text;
+	max-height: 8em;
+	overflow-y: auto;
+}
+
+.jev-modal .jev-copy-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+	padding: 2px 8px;
+	background: transparent;
+	box-shadow: none;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+	cursor: pointer;
+}
+
+.jev-modal .jev-copy-btn:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.jev-modal .jev-copy-btn:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
+}
+
+.jev-modal .jev-copy-btn .svg-icon {
+	width: 14px;
+	height: 14px;
 }
 
 /* 键值行：dt/dd 语义结构，压成一行，随字号与缩放自然换行 */
@@ -286,9 +456,17 @@ details.jev-route-block li {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 8px 18px;
-	padding: 12px 0;
-	border-bottom: 1px solid var(--background-modifier-border);
+	padding: 12px 0 4px;
+	border-bottom: none;
 	font-size: var(--font-ui-small);
+}
+
+/* 长期价值的说明：不参与门槛判断 */
+.jev-meta-note {
+	padding-bottom: 12px;
+	border-bottom: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
 }
 
 /* 每个指标项是整体：内部不换行，整行才换行 */
@@ -387,6 +565,11 @@ details.jev-route-block li {
 	color: var(--text-muted);
 }
 
+/* 0% 的分类不画填充条（此前 Math.max(2, …) 让 0% 也显示一小段） */
+.jev-prob-row.is-zero .jev-prob-fill {
+	display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.jev-prob-fill {
 		transition: none;
@@ -404,13 +587,89 @@ details.jev-route-block li {
 	padding: 8px 0 0;
 }
 
-.jev-more-btn {
+.jev-actions .setting-item-control {
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+/* 中危动作独立成行（不再和普通工具共用 ⋯ 菜单） */
+.jev-danger-row {
+	display: flex;
+	justify-content: flex-start;
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.jev-modal .jev-text-danger-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 44px;
+	padding: 6px 10px;
+	background: transparent;
+	box-shadow: none;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	color: var(--jev-text-error);
+	font-size: var(--font-ui-small);
+	cursor: pointer;
+}
+
+.jev-modal .jev-text-danger-btn:hover {
+	background: var(--background-modifier-hover);
+}
+
+.jev-modal .jev-text-danger-btn:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
+}
+
+.jev-modal .jev-text-danger-btn:disabled {
+	color: var(--text-muted);
+	cursor: not-allowed;
+}
+
+.jev-btn-icon {
+	display: inline-flex;
+	align-items: center;
+	flex: 0 0 auto;
+}
+
+.jev-btn-icon .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+
+/* ⋯ 图标按钮：有可见底色与边框，命中区 44×44（不只靠 3 个点） */
+.jev-modal .jev-more-btn,
+.jev-settings .jev-more-btn {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	/* 触控目标 ≥44×44：不再只在 ≤375px 视口放大 */
+	width: 44px;
+	height: 44px;
 	min-width: 44px;
 	min-height: 44px;
+	padding: 0;
+	background-color: var(--background-secondary);
+	box-shadow: none;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.jev-modal .jev-more-btn:hover,
+.jev-settings .jev-more-btn:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.jev-modal .jev-more-btn:focus-visible,
+.jev-settings .jev-more-btn:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: 1px;
 }
 
 /* ------------------------------------------------------------ 选择列表 */
@@ -421,6 +680,66 @@ details.jev-route-block li {
 	margin-top: 12px;
 	border: 1px solid var(--background-modifier-border);
 	border-radius: var(--radius-m);
+}
+
+.jev-picker-search {
+	margin-top: 8px;
+	width: 100%;
+}
+
+/* 纠正列表每行：判据 + 目标文件夹 + 原判标记 + 删除类警告 */
+.jev-picker-modal .jev-picker-row {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 4px;
+	padding: 10px 12px;
+}
+
+.jev-picker-main {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-width: 0;
+}
+
+.jev-note-line .jev-note-prefix {
+	color: var(--text-muted);
+}
+
+.jev-picker-orig {
+	flex: 0 0 auto;
+	padding: 1px 6px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.jev-picker-criteria {
+	font-size: var(--font-ui-smaller);
+	line-height: 1.5;
+	color: var(--text-muted);
+	text-wrap: pretty;
+}
+
+.jev-picker-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+	color: var(--jev-text-warn);
+}
+
+.jev-picker-warning-icon {
+	display: inline-flex;
+	flex: 0 0 auto;
+}
+
+.jev-picker-warning-icon .svg-icon {
+	width: 14px;
+	height: 14px;
 }
 
 /* 真控件行：button 元素，键盘可达，命中区 ≥44px */
@@ -498,17 +817,55 @@ details.jev-route-block li {
 	max-width: 100%;
 }
 
-.jev-inline-label {
-	color: var(--text-muted);
-	font-size: var(--font-ui-smaller);
-	white-space: nowrap;
-}
-
 .jev-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
 	padding: 24px 12px;
 	text-align: center;
 	color: var(--text-muted);
 	font-size: var(--font-ui-small);
+}
+
+/* 带动作的 Notice（下一步入口） */
+.jev-notice-btn {
+	margin-left: 8px;
+}
+
+.jev-notice-hint {
+	margin-top: 2px;
+	font-size: var(--font-ui-smaller);
+	/* Notice 底色任何主题都是深色，不能跟随 --text-muted（浅色主题下会变成深灰） */
+	color: rgba(255, 255, 255, 0.72);
+}
+
+/* 确认框里的后果清单 / 判据预览 */
+.jev-modal .jev-confirm-list {
+	margin: 8px 0;
+	padding-inline-start: 1.2em;
+}
+
+.jev-confirm-section {
+	margin: 8px 0;
+	padding: 8px 10px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+}
+
+.jev-confirm-label {
+	margin-bottom: 4px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.jev-confirm-preview {
+	font-size: var(--font-ui-small);
+	line-height: 1.55;
+	white-space: pre-wrap;
+	max-height: 8em;
+	overflow-y: auto;
 }
 
 /* -------------------------------------------------------------- 设置页 */
@@ -540,12 +897,82 @@ details.jev-route-block li {
 	color: var(--text-muted);
 	max-width: 46em;
 	text-align: left;
+	margin: 0;
+}
+
+.jev-intro-status {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 8px;
+}
+
+.jev-intro-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+	color: var(--text-muted);
+}
+
+.jev-intro-item .jev-intro-icon {
+	display: inline-flex;
+	flex: 0 0 auto;
+	margin-top: 1px;
+}
+
+.jev-intro-item .jev-intro-icon .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+
+.jev-intro-item.is-ok .jev-intro-icon {
+	color: var(--jev-text-ok);
+}
+
+.jev-intro-item.is-warn {
+	color: var(--jev-text-warn);
+}
+
+.jev-intro-item.is-warn .jev-intro-icon {
+	color: var(--jev-text-warn);
 }
 
 .jev-settings .jev-hint {
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
-	margin-top: -6px;
+	margin: 0 0 12px;
+}
+
+.jev-settings .jev-link {
+	color: var(--text-accent);
+	text-decoration: underline;
+	cursor: pointer;
+}
+
+.jev-settings code {
+	font-family: var(--font-monospace);
+	font-size: 0.95em;
+	white-space: nowrap;
+}
+
+.jev-inline-status {
+	margin-top: 4px;
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+}
+
+.jev-inline-status.is-hidden {
+	display: none;
+}
+
+.jev-inline-status.is-ok {
+	color: var(--jev-text-ok);
+}
+
+.jev-inline-status.is-error {
+	color: var(--jev-text-error);
 }
 
 .jev-cat-list {
@@ -555,24 +982,25 @@ details.jev-route-block li {
 	margin-bottom: 12px;
 }
 
+/* 分类卡片：用面差与间距分层，不靠描边 */
 .jev-cat-card {
-	border: 1px solid var(--background-modifier-border);
+	background: var(--background-secondary);
 	border-radius: var(--radius-m);
 	overflow: hidden;
 }
 
+/* 分类折叠行：统一栅格（chevron / 色点 / key / 名称 / 判据摘要 / 去向 / 启用） */
 .jev-cat-head {
-	display: flex;
+	display: grid;
+	grid-template-columns: 28px 8px 20px minmax(64px, 0.7fr) minmax(0, 1.2fr) minmax(78px, 1.1fr) auto;
 	align-items: center;
-	gap: 10px;
+	gap: 8px;
 	min-height: 44px;
-	padding: 6px 10px;
-	flex-wrap: nowrap;
+	padding: 8px 12px;
 	min-width: 0;
 }
 
-.jev-cat-head > .checkbox-container,
-.jev-cat-head > .jev-toggle-label {
+.jev-cat-head > .checkbox-container {
 	flex: 0 0 auto;
 }
 
@@ -630,27 +1058,48 @@ details.jev-route-block li {
 	cursor: help;
 }
 
-.jev-cat-label-input {
-	flex: 0 1 180px;
+.jev-cat-name {
 	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-ui-small);
 	font-weight: 600;
 	color: var(--text-normal);
 }
 
-.jev-cat-folder-preview {
-	flex: 0 1 auto;
+.jev-cat-criteria {
 	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.jev-cat-folder-preview {
+	min-width: 0;
+	width: 100%;
+	text-align: right;
 	font-family: var(--font-monospace);
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	max-width: 22em;
 }
 
-.jev-spacer {
-	flex: 1 1 auto;
+/* 展开时隐藏头部预览：展开体第一行就是可编辑版本 */
+.jev-cat-card.is-open .jev-cat-folder-preview {
+	visibility: hidden;
+}
+
+.jev-cat-toggle {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	flex: 0 0 auto;
 }
 
 .jev-toggle-label {
@@ -660,7 +1109,7 @@ details.jev-route-block li {
 }
 
 .jev-cat-body {
-	padding: 0 12px 4px;
+	padding: 4px 12px 8px;
 	border-top: 1px solid var(--background-modifier-border);
 }
 
@@ -695,19 +1144,103 @@ details.jev-route-block li {
 	row-gap: 8px;
 }
 
-.jev-cat-body .setting-item-control input[type="text"],
-.jev-cat-body .setting-item-control select {
-	width: min(100%, 280px);
+/* 展开体控件统一宽度与左对齐（输入框 / 文本域 / 选择器 / 文件夹按钮同一右边缘） */
+.jev-settings .jev-cat-body .setting-item-control input[type="text"],
+.jev-settings .jev-cat-body .setting-item-control textarea,
+.jev-settings .jev-cat-body .setting-item-control select {
+	width: min(100%, 300px);
 }
 
 .jev-cat-body .setting-item-control textarea {
-	width: min(100%, 300px);
 	min-height: 7em;
 }
 
-/* 禁用态：不再用 opacity（会跌破 4.5:1，并把「停用」与「不重要」混淆） */
-.jev-cat-card.is-disabled .jev-cat-label-input {
+.jev-cat-body .setting-item-control button {
+	width: min(100%, 300px);
+	justify-content: flex-start;
+	text-align: left;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.jev-cat-body .setting-item-control button.extra-setting-button {
+	width: auto;
+	justify-content: center;
+}
+
+/* 排序与删除：独立一行，删除与排序拉开 16px，并用错误色区分 */
+.jev-order-btn {
 	color: var(--text-muted);
+}
+
+.jev-delete-btn {
+	margin-inline-start: 16px;
+	color: var(--jev-text-error);
+}
+
+/* 禁用态：不再用 opacity（会跌破 4.5:1，并把「停用」与「不重要」混淆） */
+.jev-cat-card.is-disabled .jev-cat-name {
+	color: var(--text-muted);
+}
+
+/* 停用分类的展开体字段：标签与控件值整体转弱，明确「这组设置当前不生效」 */
+.jev-cat-card.is-disabled .jev-cat-body .setting-item-name,
+.jev-cat-card.is-disabled .jev-cat-body .setting-item-description,
+.jev-cat-card.is-disabled .jev-cat-body .setting-item-control input,
+.jev-cat-card.is-disabled .jev-cat-body .setting-item-control textarea,
+.jev-cat-card.is-disabled .jev-cat-body .setting-item-control select,
+.jev-cat-card.is-disabled .jev-cat-body .setting-item-control button {
+	color: var(--text-muted);
+}
+
+.jev-settings .setting-item.jev-row-disabled .setting-item-control input,
+.jev-settings .setting-item.jev-row-disabled .setting-item-control textarea,
+.jev-settings .setting-item.jev-row-disabled .setting-item-control select,
+.jev-settings .setting-item.jev-row-disabled .setting-item-control button {
+	color: var(--text-muted);
+}
+
+/* 展开卡停用横幅：不看头部也知道这张卡当前不参与判断 */
+.jev-cat-disabled-note {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 8px;
+	padding: 6px 8px;
+	border-radius: var(--radius-s);
+	background: var(--background-primary);
+	color: var(--jev-text-warn);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+}
+
+.jev-cat-disabled-icon {
+	display: inline-flex;
+	align-items: center;
+	flex: 0 0 auto;
+}
+
+.jev-cat-disabled-icon .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+
+/* 文件夹选择器入口：与其它 text-input 同款，仅鼠标指针提示可点 */
+.jev-folder-input {
+	cursor: pointer;
+}
+
+/* 设置页标准行：select 与开关/输入框右缘对齐（去掉主题 dropdown 自带的外边距） */
+.jev-settings .setting-item-control select {
+	width: 220px;
+	max-width: 100%;
+	margin-inline-end: 0;
+}
+
+.jev-settings .setting-item-control input[type="text"],
+.jev-settings .setting-item-control input[type="number"] {
+	margin-inline-end: 0;
 }
 
 /*
@@ -751,23 +1284,99 @@ details.jev-route-block li {
 	margin-bottom: 12px;
 }
 
-/* 选中态：accent 描边 + 低透明 accent 底 + 行尾勾（不只靠底色） */
-.jev-preset-list .jev-preset-row.is-selected {
-	background-color: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+.jev-preset-item {
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.jev-preset-item:last-child {
+	border-bottom: none;
+}
+
+/* 选中态：accent 描边 + 主题各自的强调色底（不只靠底色） */
+.jev-preset-item.is-selected {
+	background-color: color-mix(in srgb, var(--interactive-accent) 9%, transparent);
 	box-shadow: inset 0 0 0 1px var(--interactive-accent);
 }
 
-.jev-preset-row.is-selected .jev-preset-name {
+body.theme-dark .jev-preset-item.is-selected {
+	background-color: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+}
+
+.jev-preset-item.is-selected .jev-preset-name {
 	font-weight: 600;
 }
 
 .jev-preset-row {
-	align-items: flex-start;
-	white-space: normal;
+	display: flex;
+	align-items: stretch;
 }
 
-.jev-preset-row .jev-dot {
+.jev-preset-list .jev-preset-select {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	flex: 1 1 auto;
+	min-width: 0;
+	min-height: 44px;
+	padding: 10px 12px;
+	background: none;
+	box-shadow: none;
+	border: 0;
+	border-radius: 0;
+	height: auto;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	white-space: normal;
+	cursor: pointer;
+}
+
+.jev-preset-list .jev-preset-select:hover {
+	background: var(--background-modifier-hover);
+}
+
+.jev-preset-list .jev-preset-select:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: -2px;
+}
+
+.jev-preset-radio {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	width: 18px;
+	height: 18px;
+	margin-top: 1px;
+	border: 1px solid var(--text-muted);
+	border-radius: 50%;
+	color: var(--text-on-accent);
+}
+
+.jev-preset-item.is-selected .jev-preset-radio {
+	background: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+}
+
+.jev-preset-radio .svg-icon {
+	width: 12px;
+	height: 12px;
+}
+
+.jev-preset-swatches {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: 0 0 auto;
 	margin-top: 5px;
+}
+
+.jev-swatch {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--jev-cat) var(--jev-cat-mix), var(--text-normal));
 }
 
 .jev-preset-content {
@@ -793,7 +1402,7 @@ details.jev-route-block li {
 }
 
 .jev-preset-desc {
-	color: var(--text-muted);
+	color: var(--text-normal);
 	font-size: var(--font-ui-smaller);
 	line-height: 1.5;
 	white-space: normal;
@@ -801,27 +1410,192 @@ details.jev-route-block li {
 }
 
 .jev-preset-meta {
+	flex: 0 0 auto;
+	padding: 1px 6px;
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
 	font-family: var(--font-interface);
 	font-size: var(--font-ui-smaller);
 	color: var(--text-muted);
 	white-space: nowrap;
+}
+
+.jev-preset-list .jev-preset-disclosure {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	min-width: 44px;
+	min-height: 44px;
+	padding: 0;
+	background: none;
+	box-shadow: none;
+	border: 0;
+	border-radius: 0;
+	color: var(--text-muted);
+	cursor: pointer;
+}
+
+.jev-preset-list .jev-preset-disclosure:hover {
+	background: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+.jev-preset-list .jev-preset-disclosure:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: -2px;
+}
+
+.jev-preset-list .jev-preset-disclosure .svg-icon {
+	transition: transform 150ms ease;
+}
+
+.jev-preset-list .jev-preset-disclosure.is-open .svg-icon {
+	transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.jev-preset-list .jev-preset-disclosure .svg-icon {
+		transition: none;
+	}
+}
+
+.jev-preset-details {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 6px 12px 10px 46px;
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.jev-preset-detail-row {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+	font-size: var(--font-ui-smaller);
+}
+
+.jev-preset-detail-key {
+	min-width: 14px;
+	font-family: var(--font-monospace);
+	color: var(--text-muted);
+}
+
+.jev-preset-detail-name {
+	color: var(--text-normal);
+}
+
+.jev-preset-detail-folder {
+	margin-left: auto;
+	font-family: var(--font-monospace);
+	color: var(--text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ------------------------------------------------- 分类列表操作行与警示 */
+
+.jev-cat-actions {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.jev-settings .jev-add-cat-btn {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1 1 auto;
+	min-height: 44px;
+	padding: 8px 12px;
+	background: none;
+	box-shadow: none;
+	border: 1px dashed var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	text-align: left;
+	cursor: pointer;
+}
+
+.jev-settings .jev-add-cat-btn:hover {
+	background: var(--background-modifier-hover);
+	border-color: var(--background-modifier-border-hover);
+}
+
+.jev-settings .jev-add-cat-btn:focus-visible {
+	outline: 2px solid var(--interactive-accent);
+	outline-offset: -2px;
+}
+
+.jev-add-cat-icon {
+	display: inline-flex;
+	color: var(--text-muted);
+}
+
+.jev-settings .jev-cat-overflow {
 	flex: 0 0 auto;
 }
 
-.jev-preset-check {
-	flex: 0 0 auto;
-	color: var(--text-normal);
-	font-weight: 700;
-	line-height: 1.4;
+/* 删除类安全闸未配置态：警示图标 + 警示色 + 禁用态 */
+.jev-settings .setting-item.jev-row-warning .setting-item-description {
+	color: var(--jev-text-warn);
+}
+
+.jev-warn-icon {
+	display: inline-flex;
+	align-items: center;
+	vertical-align: -2px;
+	margin-right: 4px;
+	color: var(--jev-text-warn);
+}
+
+.jev-warn-icon .svg-icon {
+	width: 16px;
+	height: 16px;
+}
+
+.jev-settings .setting-item.jev-row-disabled .setting-item-name,
+.jev-settings .setting-item.jev-row-disabled .setting-item-description {
+	color: var(--text-muted);
+}
+
+.jev-settings .setting-item.jev-row-disabled .setting-item-control {
+	cursor: not-allowed;
+}
+
+/* 主从关系：判断信息块里的子选项缩进 */
+.jev-settings .setting-item.jev-sub-row {
+	padding-left: 12px;
+}
+
+/* 滑杆 + 精确输入：同一行 */
+.jev-number-input {
+	width: 72px;
+	flex: 0 0 72px;
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+.jev-settings .setting-item-control input[type="range"] {
+	flex: 0 1 160px;
+	min-width: 100px;
 }
 
 /* ------------------------------------------------------------ 响应式 */
 
-/* 平板：键值行换行、设置项改上下堆叠 */
+/* 平板：键值行换行、设置项改上下堆叠、分类行收敛为 5 列 */
 @media (max-width: 768px) {
 	.jev-meta-line {
 		grid-template-columns: 1fr;
 		gap: 4px;
+	}
+
+	.jev-conclusion .jev-gate-badge {
+		margin-left: 0;
+		flex-basis: 100%;
 	}
 
 	.jev-settings .setting-item {
@@ -843,6 +1617,15 @@ details.jev-route-block li {
 	.jev-settings .setting-item-control textarea,
 	.jev-settings .setting-item-control select {
 		width: 100%;
+	}
+
+	.jev-cat-head {
+		grid-template-columns: 28px 8px 20px minmax(0, 1fr) auto;
+	}
+
+	.jev-cat-criteria,
+	.jev-cat-folder-preview {
+		display: none;
 	}
 }
 
@@ -867,8 +1650,12 @@ body.is-mobile .jev-search,
 body.is-mobile .jev-row,
 body.is-mobile .jev-chev-btn,
 body.is-mobile .jev-more-btn,
+body.is-mobile .jev-add-cat-btn,
+body.is-mobile .jev-preset-select,
+body.is-mobile .jev-preset-disclosure,
 body.is-mobile .jev-actions .setting-item-control button,
 body.is-mobile .jev-modal .setting-item-control button,
+body.is-mobile .jev-modal .jev-copy-btn,
 body.is-mobile .jev-settings .setting-item-control button,
 body.is-mobile .jev-settings .setting-item-control input,
 body.is-mobile .jev-settings .setting-item-control textarea,
@@ -878,9 +1665,18 @@ body.is-mobile .jev-settings .setting-item-control select {
 
 body.is-mobile .jev-chev-btn,
 body.is-mobile .jev-more-btn,
-body.is-mobile .jev-settings .setting-item-control button,
-body.is-mobile .jev-actions .setting-item-control button {
+body.is-mobile .jev-actions .setting-item-control button,
+body.is-mobile .jev-settings .setting-item-control button {
 	min-width: 44px;
+}
+
+body.is-mobile .jev-cat-head {
+	grid-template-columns: 28px 8px 20px minmax(0, 1fr) auto;
+}
+
+body.is-mobile .jev-cat-criteria,
+body.is-mobile .jev-cat-folder-preview {
+	display: none;
 }
 
 body.is-mobile .jev-cat-body .setting-item-control textarea {
@@ -902,6 +1698,58 @@ body.is-mobile .jev-cat-body .setting-item-control textarea {
 
 /* ------------------------------------------------------------ 按钮状态 */
 
+/* 触控目标 ≥44×44：设置页与弹窗内的按钮（含确认框危险按钮） */
+.jev-settings .setting-item-control button,
+.jev-modal button {
+	min-height: 44px;
+}
+
+.jev-settings .setting-item-control button.extra-setting-button {
+	min-width: 44px;
+}
+
+/* 实心主按钮：浅色下用加深的强调色，白字 5.58:1（主题 accent #9873F7 仅 3.43:1） */
+.jev-modal button.mod-cta:not(.mod-destructive, .mod-warning),
+.jev-settings button.mod-cta:not(.mod-destructive, .mod-warning) {
+	background-color: var(--jev-accent-cta);
+	color: #fff;
+	border: 1px solid var(--jev-accent-cta);
+	box-shadow: none;
+}
+
+.jev-modal button.mod-cta:not(.mod-destructive, .mod-warning):hover,
+.jev-settings button.mod-cta:not(.mod-destructive, .mod-warning):hover {
+	background-color: color-mix(in srgb, var(--jev-accent-cta) 86%, black);
+}
+
+/* 实心危险按钮（中危确认 / 高危确认）：深红底白字 6.54:1（原 4.20:1） */
+.jev-modal button.mod-destructive.mod-cta,
+.jev-modal button.mod-warning.mod-cta {
+	background-color: var(--jev-danger-cta);
+	color: #fff;
+	border: 1px solid var(--jev-danger-cta);
+	box-shadow: none;
+}
+
+.jev-modal button.mod-destructive.mod-cta:hover,
+.jev-modal button.mod-warning.mod-cta:hover {
+	background-color: color-mix(in srgb, var(--jev-danger-cta) 86%, black);
+}
+
+/* 描边危险按钮（同名冲突「覆盖」等三选一）：用可读的主题红字 */
+.jev-modal button.mod-destructive:not(.mod-cta),
+.jev-modal button.mod-warning:not(.mod-cta) {
+	color: var(--jev-text-error);
+	background-color: transparent;
+	border: 1px solid var(--jev-text-error);
+	box-shadow: none;
+}
+
+.jev-modal button.mod-destructive:not(.mod-cta):hover,
+.jev-modal button.mod-warning:not(.mod-cta):hover {
+	background-color: color-mix(in srgb, var(--jev-text-error) 10%, transparent);
+}
+
 /* 禁用按钮：中性底 + --text-muted（不沿用强调色，对比度 ≥4.5:1） */
 .jev-settings .setting-item-control button:disabled,
 .jev-settings button.mod-cta:disabled {
@@ -913,16 +1761,4 @@ body.is-mobile .jev-cat-body .setting-item-control textarea {
 	cursor: not-allowed;
 }
 
-/* 确认框危险按钮：红边 + 正文色，浅/深色对比度 ≥4.5:1 */
-.jev-modal button.mod-warning,
-.jev-modal button.mod-destructive.mod-cta {
-	background-color: color-mix(in srgb, var(--text-error) 8%, var(--background-primary));
-	color: var(--text-normal);
-	border: 1px solid var(--text-error);
-	box-shadow: none;
-}
-
-.jev-modal button.mod-warning:hover,
-.jev-modal button.mod-destructive.mod-cta:hover {
-	background-color: color-mix(in srgb, var(--text-error) 14%, var(--background-primary));
-}
+/* 确认框的危险按钮交给原生 setDestructive() 渲染（不再用自定义红边覆盖原生实心样式） */

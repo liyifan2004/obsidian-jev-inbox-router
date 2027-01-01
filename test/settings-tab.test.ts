@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { Setting, __createdSettings, makeStubElement } from "./mocks/obsidian";
+import {
+	Setting,
+	__confirmationCheckboxes,
+	__createdSettings,
+	makeStubElement,
+} from "./mocks/obsidian";
 import { DEFAULT_SETTINGS } from "../src/constants";
 import { JevSettingTab } from "../src/settings-tab";
 import { deepCopy, SECTION_KEYS } from "../src/settings-definitions";
@@ -89,7 +94,7 @@ beforeEach(() => {
 });
 
 describe("设置页声明式定义", () => {
-	it("包含全部 7 个分组，外加一个顶层开场说明块", () => {
+	it("包含全部 8 个分组，外加一个顶层开场说明块", () => {
 		const plugin = makePlugin(deepCopy(DEFAULT_SETTINGS));
 		const tab = makeTab(plugin);
 
@@ -99,13 +104,14 @@ describe("设置页声明式定义", () => {
 			items?: unknown[];
 		}[];
 
-		expect(items).toHaveLength(8);
+		expect(items).toHaveLength(9);
 		expect(items[0].type).not.toBe("group");
 		const groups = items.slice(1);
 		expect(groups.every((g) => g.type === "group")).toBe(true);
 		const headings = groups.map((g) => g.heading ?? "");
-		expect(headings.length).toBe(7);
-		expect(new Set(headings).size).toBe(7);
+		expect(headings.length).toBe(8);
+		expect(new Set(headings).size).toBe(8);
+		expect(headings).toContain(t("sectionDeletionGate"));
 		for (const h of headings) {
 			expect(h).not.toMatch(/JEV Inbox Router/i);
 			expect(h).not.toMatch(/\bsettings\b/i);
@@ -223,6 +229,50 @@ describe("设置页声明式定义", () => {
 		expect(row?.desc).toBe(t("deletionCategoryDescNone"));
 	});
 
+	it("删除类安全闸独立成组，未配置时两行都进入警示 / 禁用态", () => {
+		const plugin = makePlugin(deepCopy(DEFAULT_SETTINGS));
+		plugin.settings.deletionCategoryKey = null;
+		const tab = makeTab(plugin);
+		const groups = (tab.getSettingDefinitions() as Array<{
+			type: string;
+			heading?: string;
+			items?: Array<{ name?: string; render?: (setting: Setting) => unknown }>;
+		}>).filter((g) => g.type === "group");
+		const gate = groups.find((g) => g.heading === t("sectionDeletionGate"));
+		expect(gate?.items?.map((i) => i.name)).toEqual([
+			t("settingDeletionCategory"),
+			t("settingDeletion"),
+		]);
+
+		const firstHost = new Setting(makeEl());
+		gate?.items?.[0].render?.(firstHost);
+		expect(
+			(firstHost.settingEl as unknown as { __classes: string[] }).__classes
+		).toContain("jev-row-warning");
+
+		const secondHost = new Setting(makeEl());
+		gate?.items?.[1].render?.(secondHost);
+		expect(secondHost.disabled).toBe(true);
+		expect(
+			(secondHost.settingEl as unknown as { __classes: string[] }).__classes
+		).toContain("jev-row-disabled");
+	});
+
+	it("恢复全部默认设置走高危门禁：出现「我明白」复选框", () => {
+		__confirmationCheckboxes.length = 0;
+		const plugin = makePlugin(deepCopy(DEFAULT_SETTINGS));
+		const tab = makeTab(plugin);
+		const items = flattenDefinitions(tab.getSettingDefinitions());
+		const restore = items.find((i) => i.name === t("settingRestoreAll"));
+		expect(restore?.render).toBeDefined();
+		const host = new Setting(makeEl());
+		restore?.render?.(host);
+		const button = host.buttons[0];
+		expect(button).toBeDefined();
+		void button.onClick();
+		expect(__confirmationCheckboxes.map((c) => c.label)).toContain(t("restoreAllCheckbox"));
+	});
+
 	it("同一个 Setting 重复 render 不会累积 .jev-block（update() 后只渲染一份）", () => {
 		const plugin = makePlugin(deepCopy(DEFAULT_SETTINGS));
 		const tab = makeTab(plugin);
@@ -264,7 +314,7 @@ describe("设置页声明式定义", () => {
 		const first = tab.getSettingDefinitions();
 		const second = tab.getSettingDefinitions();
 		expect(first).toHaveLength(second.length);
-		expect(first.length).toBe(8);
+		expect(first.length).toBe(9);
 	});
 });
 

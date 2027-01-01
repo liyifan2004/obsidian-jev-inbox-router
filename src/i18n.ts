@@ -19,17 +19,22 @@ const en = {
 	expand: "Expand",
 	collapse: "Collapse",
 	enable: "Enabled",
+	disable: "Disabled",
 	folderMissing: " (missing)",
 
 	// ---- 命令与菜单 ----
-	cmdRouteSuggest: "Judge current note and suggest a destination",
-	cmdRouteMove: "Judge current note and move it",
+	cmdRouteSuggest: "Suggest a destination for the current note",
+	cmdRouteMove: "Judge and move the current note",
 	cmdJudgeOnly: "Judge current note only (no move)",
+	cmdPickNote: "Judge a note…",
 	cmdScanInbox: "Scan inbox and process in bulk",
 	cmdAcceptLast: "Accept last suggestion and move the note",
 	cmdUndoLast: "Undo last route",
 	cmdShowDecision: "Show last decision details",
-	cmdToggleAutoRoute: "Toggle auto routing",
+	cmdEnableAutoRoute: "Enable auto routing",
+	cmdDisableAutoRoute: "Disable auto routing",
+	notePickerPlaceholder: "Pick a note to judge…",
+	notePickerEmpty: "No matching notes",
 	ribbonScan: "JEV: scan inbox and process",
 	menuSuggest: "JEV: judge and suggest",
 	menuJudgeOnly: "JEV: judge only (no move)",
@@ -39,6 +44,8 @@ const en = {
 	statusReady: "Ready",
 	statusHint: "View decision details",
 	ariaShowDecision: "Show last decision details",
+	ariaOpenSettings: "Open plugin settings",
+	statusIdleAutoRoute: "JEV · auto",
 	undoLabel: "Undo",
 	ariaUndo: "Undo last route",
 	acceptLabel: "Accept",
@@ -59,10 +66,12 @@ const en = {
 	statusScanMoved: "Scan done, {count} moved",
 
 	// ---- 通知 ----
-	noticeMissingKey: "Fill in your API Key in the plugin settings.",
-	noticeJudgeFailed: "JEV judgment failed: {message}",
-	noticeAutoRouteOn: "Auto routing enabled",
+	noticeMissingKey: "No API Key yet — judging is unavailable.",
+	noticeOpenSettings: "Open settings",
+	noticeAutoRouteOn: "Auto routing on: new notes in {folders} will be judged automatically.",
+	noticeAutoRouteOnAction: "Turn off",
 	noticeAutoRouteOff: "Auto routing disabled",
+	noticeJudgeFailed: "JEV judgment failed: {message}",
 	noticeNoteMissing: "Can't find this note (it may have been moved or deleted).",
 	noticeRouted: "Routed: {key} {label} ({pct}%) → {folder}",
 	noticeRoutedRenamed:
@@ -79,13 +88,17 @@ const en = {
 	noticeDeletionCategoryMissing:
 		'No deletion category is set or it is disabled, so the "should delete" handling is not active. Set it under Settings → JEV Inbox Router → Auto routing.',
 	noticeMoveFailed: "Move failed: {message}",
-	noticeInboxEmpty: "No Markdown notes to process in {folders}.",
+	noticeInboxEmpty:
+		'No Markdown notes to process in "{folders}" (only .md files, and content must exceed {minChars} characters).',
+	noticeInboxEmptyAction: "Change watch scope",
 	noticeScanProgress: "JEV processing… {index}/{total}\n{path}",
 	noticeScanSuggest:
 		"Scan complete: {total} notes · {suggested} suggestions · {skipped} skipped · {failed} failed",
 	noticeScanMoved:
 		"Scan complete: {total} notes · {moved} moved · {marked} marked only · {skipped} skipped · {failed} failed",
-	noticeNothingToUndo: "Nothing to undo.\nOnly the most recent routes survive a restart.",
+	noticeNothingToUndoEmpty: "Nothing has been routed yet, so there is nothing to undo.",
+	noticeNothingToUndoExhausted: "All of the last {max} routing records have been undone.",
+	noticeNothingToUndoHint: "Only the most recent {max} routes survive a plugin restart.",
 	noticeUndone: "Undone: {path} → {previousPath}",
 	noticeUndoneKeptEdits:
 		"Moved back: {path} → {previousPath} (content kept — the note was edited after routing)",
@@ -96,7 +109,12 @@ const en = {
 	noticeUndoRetryMissing: "the file no longer exists",
 	noticeUndoRetryConflict: "another file now occupies the original path",
 	noticeUndoRetryError: "the file could not be moved back",
-	noticeNoDecisionYet: "No judgment has been made in this session yet.",
+	noticeNoDecisionYet:
+		"No decision yet. Open a note, then run “Suggest a destination for the current note”.",
+	noticeOpenCommandPalette: "Open command palette",
+	noticeCacheEmpty: "The cache is empty — nothing to clear.",
+	noticeCacheClearedCount: "Cleared {count} cached decisions.",
+	noticeCacheRestored: "Cache restored.",
 	noticeMobileUndoText: "Moved to {folder}.",
 	noticeMobileAcceptText: "Suggested: move {name} to {folder}.",
 	noticeMobileUndoLabel: "Undo",
@@ -141,32 +159,56 @@ const en = {
 
 	// ---- modals.ts ----
 	decisionTitle: "JEV routing decision",
+	decisionNoteMissing:
+		"The note this decision belongs to is no longer in the vault, so it cannot be moved.",
+	decisionCriteriaLabel: "Criteria (sent to the model)",
+	decisionCriteriaEmpty: "(No criteria written — the category name is used.)",
+	decisionCriteriaCopy: "Copy criteria",
+	decisionCriteriaCopied: "Criteria copied.",
+	decisionDiagnosticsCopy: "Copy diagnostics",
+	decisionDiagnosticsCopied: "Diagnostics copied.",
+	decisionDiagnostics:
+		"Model: {model}\nInput tokens: {tokens}\nSelf-reported confidence: {conf}\nJudged at: {time}",
+	decisionFootTime: "Judged at {time}",
+	decisionValueNote: "For reference only — does not affect whether the note is moved.",
+	copyFailed: "Copy failed — select the text manually.",
+	btnStay: "Leave it for now",
 	kvConfidence: "Confidence",
 	kvMargin: "Margin",
 	kvValue: "Long-term value",
-	kvRequirement: "Requirement",
 	confidenceValue: "{value} (threshold {threshold})",
 	marginValue: "{value} (threshold {threshold})",
 	valueNotAssessed: "Not assessed",
 	gatePassed: "Passed both gates",
 	gateNotPassed: "Not met",
-	modelConfidenceFoot: "self-reported confidence {pct}",
 	ctaMoveTo: "Move to {folder}",
 	ctaMoveToRoot: "Move to vault root",
 	btnOther: "Choose another…",
 	menuReroute: "Re-judge",
 	menuRemoveBlock: "Remove decision block",
 	pickerTitle: "Choose a destination category",
-	pickerEmpty: "No enabled categories — enable some in the settings first.",
+	pickerMovingPrefix: "Moving:",
+	pickerOriginalTag: "Current",
+	pickerCriteriaFallback: "No criteria — judged by category name",
+	pickerDeletionNotice:
+		'This is the "should delete" category: choosing it here moves the file directly and does not apply the auto-routing deletion handling.',
+	pickerSearchPlaceholder: "Filter categories…",
+	pickerEmptyNone: "There are no categories yet.",
+	pickerEmptyDisabled: "All {count} categories are disabled.",
+	pickerOpenSettings: "Open category settings",
 	folderPickerPlaceholder: "Type to filter…",
 	conflictTitle: "A note with the same name already exists",
-	conflictBody:
-		'"{name}" already exists in {folder}. Overwrite moves the existing note to trash; Rename keeps it and adds a number to the new note.',
-	conflictOverwrite: "Overwrite",
+	conflictMoveLine: 'Moving "{note}" to {folder}.',
+	conflictExistsLine: '"{name}" already exists there.',
+	conflictRenameLine:
+		'Keep both renames the incoming note to "{renamed}" and keeps the existing one.',
+	conflictOverwriteLine: 'Overwrite moves the existing "{name}" to the trash.',
+	conflictCancel: "Skip this note (leave it in place)",
+	conflictOverwrite: "Overwrite (old note to trash)",
 	conflictRename: "Keep both (rename new)",
 	removeBlockTitle: "Remove decision block",
 	removeBlockBody:
-		'Remove the JEV decision block from this note? The note text is not touched, but "Undo last route" cannot restore this block.',
+		'Remove the JEV decision block from "{name}"? Its destination, confidence and probability rows are deleted from the note text; Undo last route cannot restore the block.',
 	confirmRemoveBlock: "Remove block",
 
 	// ---- jev-client.ts ----
@@ -197,18 +239,24 @@ const en = {
 	// ---- settings-tab.ts ----
 	settingsIntro:
 		"JEV does one thing: decide which category a note belongs to, then send it to the matching folder. It never rewrites, expands or summarizes your content.",
+	introChecklistAddKey: "Still missing: API Key — fill it in and test the connection to get started.",
+	introChecklistReady: "API Key is set.",
+	introChecklistAutoOff: "Auto routing is off — notes are only judged when you run a command.",
 	sectionApi: "JEV API",
 	apiKeyPlaceholder: "apikey_… or sk-…",
-	apiKeyDesc:
-		"Your TypeSafe key, get one at console.typesafe.ai/settings/keys. Stored in plain text in this plugin's data.json, never uploaded anywhere else.",
+	apiKeyDescBefore: "Your TypeSafe key, get one at ",
+	apiKeyDescAfter: ". Stored in plain text in this plugin's data.json, never uploaded anywhere else.",
 	settingEndpoint: "Endpoint",
-	endpointDesc: "Default {endpoint}. Only change this when using your own proxy.",
+	endpointDescBefore: "Default ",
+	endpointDescAfter: ". Only change this when using your own proxy.",
 	settingModel: "Model",
-	modelDesc:
-		"jev-latest follows the newest version; you can also pin a version such as jev-1.13.0.",
+	modelDescBefore: "jev-latest follows the newest version; you can also pin a version such as ",
+	modelDescAfter: ".",
 	settingTestConnection: "Test connection",
 	testConnectionDesc:
 		"Sends a sample note to JEV to verify the key, endpoint and category setup.",
+	testConnInlineOk: "Last test: passed ({key} {label} → {folder})",
+	testConnInlineFail: "Last test: failed ({message})",
 	btnTest: "Test",
 	btnTesting: "Testing…",
 	testSampleTitle: "Product review tomorrow",
@@ -227,21 +275,24 @@ const en = {
 	presetMeta: "{count} categories · → {folder}",
 	settingApplyMode: "Apply mode",
 	applyModeDesc:
-		"Replace overwrites your current categories with the preset (a snapshot is saved first, restorable with one click); append keeps your categories and adds the preset after them.",
-	optionReplace: "Replace existing categories (recommended)",
+		"Replace (recommended) overwrites your current categories with the preset (a snapshot is saved first, restorable with one click); append keeps your categories and adds the preset after them.",
+	optionReplace: "Replace existing categories",
 	optionAppend: "Append as new categories",
 	ariaCreateFolders: "Also create the preset's folders",
-	applyBarWithPreset: "To apply: {name}",
+	applyCreateFoldersDesc: "When on, applying a preset also creates any missing folders.",
+	presetDetailsView: "View categories",
+	presetDetailsHide: "Hide categories",
 	applyBarName: "Apply preset",
-	applyBarDescConfirm:
-		"A confirmation dialog will spell out exactly what changes before applying.",
+	applyBarDescWithPreset:
+		"Will apply: {name}. A confirmation lists exactly what changes before applying.",
 	applyBarDescPick: "Pick a preset above first.",
 	btnApplyPreset: "Apply selected preset",
 	btnRestorePrevious: "Restore previous organization",
-	applyReplaceLine1:
-		'This will replace your {count} categories with the "{name}" preset ({preview}). ',
+	restorePreviousNoneHint:
+		"No snapshot to restore yet — it appears after applying a preset or deleting a category.",
+	applyReplaceLead: 'This replaces your {count} categories with the "{name}" preset:',
 	applyReplaceLine2:
-		"Your current {count} categories will be saved as a snapshot first and can be restored with one click below. ",
+		"Your current {count} categories are saved as a snapshot first; after applying, a \"Restore previous organization\" button appears under Organization.",
 	applyAppendLine:
 		'This will append {count} categories from the "{name}" preset after your {existing} categories ({total} in total; aborted if over the limit). ',
 	applyCreateFoldersLine: "Missing folders will also be created: {folders}. ",
@@ -263,7 +314,8 @@ const en = {
 
 	sectionCategories: "Categories & destinations",
 	categoriesHint:
-		"Each row is a category. The criteria description is fed to JEV — the more specific, the more accurate. The destination decides which folder the note is sent to. To switch the overall scheme, pick a preset under \"Organization\" above; single categories can be edited anytime.",
+		"Each row is a category. The letter is the fixed category key — it is written into the note's jev-category field and does not change when you rename the category. The criteria description is fed to JEV as that category's definition; the destination decides which folder the note is sent to. Edit any category by expanding its row.",
+	criteriaEmptySnippet: "No criteria yet — judged by category name",
 	btnAddCategory: "Add category",
 	noticeMaxCategories: "At most {max} categories.",
 	newCategoryName: "New category",
@@ -284,8 +336,13 @@ const en = {
 	placeholderCategoryName: "Category name",
 	ariaCategoryName: "Name of category {key}",
 	ariaEnableCategory: "Enable {key} {label}",
+	settingCategoryName: "Category name",
+	categoryDisabledNote:
+		"This category is disabled: the settings below apply once it is enabled.",
 	settingTargetFolder: "Target folder",
-	targetFolderDesc: "Where notes of this category end up.",
+	targetFolderDesc:
+		"Where notes of this category end up. Missing folders are created automatically on the first route.",
+	ariaPickFolder: "Choose target folder for {label}",
 	settingCriteria: "Criteria description",
 	criteriaDesc:
 		"Tell JEV what content counts as this category. The more specific, the more accurate.",
@@ -297,28 +354,34 @@ const en = {
 		"Written into frontmatter tags when routing; leave empty to skip.",
 	settingColor: "Color",
 	colorDesc: "Dot and probability bar color in the UI.",
+	settingOrderAndDelete: "Order & delete",
+	orderDeleteDesc:
+		"Move up / down reorders the list. Deleting removes only this category's configuration — folders and notes are untouched.",
 	tooltipMoveUp: "Move up",
 	tooltipMoveDown: "Move down",
 	tooltipDelete: "Delete this category",
 	noticeMinCategories: "Keep at least 2 categories.",
 
 	sectionAuto: "Auto routing",
-	settingMoveOnJudge: "Move automatically after judging",
+	settingMoveOnJudge: "Move files directly after judging",
 	moveOnJudgeDesc:
-		"Off (recommended) = after judging, show a suggestion in the status bar for one-click accept; on = move the file right away once both gates pass, no confirmation.",
-	settingAutoRoute: "Enable auto routing",
+		"Off (recommended) = show a suggestion in the status bar (a notification button on mobile) for one-click accept; on = move the file right away once both gates pass.",
+	settingAutoRoute: "Watch new notes and judge automatically",
 	autoRouteDesc:
-		"When on, notes landing in the index folder are judged automatically a few seconds after you stop editing. Try the manual commands a few times before turning this on.",
+		"When on, notes landing in the index folder are judged automatically a few seconds after you stop editing, then handled by the rule above.",
+	autoRouteDescOff:
+		"Auto routing is off — the settings below have no effect until it is on. Try the manual commands a few times first.",
 	settingWatchScope: "Watch scope",
 	watchScopeDesc: "Index folder only; whole vault judges every new note (use with care).",
 	optionWatchInbox: "Watch index folder only",
 	optionWatchVault: "Watch the whole vault",
 	settingIndexFolder: "Index folder (where new notes land)",
-	indexFolderDesc:
-		"JEV watches this folder and suggests destinations. Consider setting Obsidian's \"Default location for new notes\" here too (Settings → Files & links).",
+	indexFolderDescBefore:
+		"JEV watches this folder and suggests destinations. Consider also setting Obsidian's \"Default location for new notes\" here (Settings → ",
+	settingFilesLinks: "Files & links",
+	indexFolderDescAfter: ").",
 	settingDelay: "Wait after editing stops",
-	delayDesc:
-		"In seconds. No judgment fires while you are still typing.",
+	delayDesc: "In seconds (1–60). No judgment fires while you are still typing.",
 	settingConfirm: "Confirm before auto routing",
 	confirmDesc:
 		"When on, every auto route first opens a dialog showing the destination so you can decide whether to move.",
@@ -327,28 +390,40 @@ const en = {
 		"Notes shorter than this (after stripping markup) are not judged, avoiding wasted calls on empty notes.",
 	settingConfidence: "Confidence threshold",
 	confidenceDesc:
-		"Lower bound for the chosen option's probability (0–1). With six categories the probability spreads naturally; around 0.4 works well. Higher is more conservative.",
+		"Lower bound for the chosen option's probability (0.1–0.9). With six categories the probability spreads naturally; around 0.4 works well. Higher is more conservative.",
 	settingMargin: "Margin threshold",
 	marginDesc:
-		"Top pick probability ÷ runner-up probability. Below this ratio JEV is torn between two or three categories, so it only marks and does not move.",
+		"Top pick probability ÷ runner-up probability (1–5×). Below this ratio JEV is torn between two or three categories, so it only marks and does not move.",
 	settingLowValue: "Also ask about long-term value",
 	lowValueDesc:
 		"Additionally asks whether the note is worth keeping; the result is written into the decision block to help you decide on cleanup.",
+
+	sectionDeletionGate: "Deletion safety gate",
 	settingDeletion: 'When judged as "should delete"',
-	deletionDesc: "The plugin never deletes files, no matter what.",
 	settingDeletionCategory: "Deletion category",
 	deletionCategoryDesc:
-		'The category that counts as "should delete"; the deletion handling below applies to this category only.',
+		'The category that counts as "should delete"; the handling below applies to this category only.',
 	deletionCategoryDescNone:
-		'No deletion category is set (or it is disabled) — the deletion handling below has no effect. Pick one.',
+		'No deletion category is chosen (or the chosen one is disabled), so the handling below does nothing. Pick a category first.',
 	optionDeletionCategoryNone: "Not set",
-	deleteCategoryTitle: "Delete category",
-	deleteCategoryBody:
-		"Delete category {key} {label}? Its criteria description and target folder ({folder}) are removed too. This cannot be undone.",
+	deletionDescMark:
+		"Marks notes of this category and does not move them (recommended). The plugin never deletes files.",
+	deletionDescMove:
+		"Moves notes of this category to its target folder ({folder}). The plugin moves files; it never deletes them.",
+	deletionDescIgnore: "Does nothing at all — the note stays where it is.",
+	deletionDescNone: "No deletion category — this setting has no effect yet.",
+	deleteCategoryTitleFor: "Delete category {key} {label}",
+	deleteCategoryLead: "This deletes category {key} {label}:",
+	deleteCategoryCriteriaLabel: "Criteria description (sent to the model)",
+	deleteCategoryCriteriaEmpty: "(no criteria written)",
+	deleteCategoryFolderLine:
+		"Target folder: {folder} (the folder itself is not deleted)",
+	deleteCategoryRestoreHint:
+		'After deleting, you can restore it with "Restore previous organization" under Organization.',
 	confirmDeleteCategory: "Delete category",
 	noticeCategoryDeleted: "Deleted category {key} {label}.",
-	optionDeletionMark: "Mark only, don't move (recommended)",
-	optionDeletionMove: "Move to that category's folder",
+	optionDeletionMark: "Mark only, don't move",
+	optionDeletionMove: "Move to its folder",
 	optionDeletionIgnore: "Do nothing at all",
 
 	sectionBlock: "In-note decision info",
@@ -356,6 +431,8 @@ const en = {
 	blockEnabledDesc:
 		"Leaves the decision result in the note so you can later trace why it lives where it does. Only writes data, never touches your prose.",
 	settingPlacement: "Insert position",
+	settingPlacementDesc:
+		"Top: visible the moment the note opens; end: does not interrupt reading.",
 	optionTop: "Top of note",
 	optionBottom: "End of note",
 	settingBlockStyle: "Display style",
@@ -373,28 +450,31 @@ const en = {
 	sectionStatusBar: "Status bar",
 	settingStatusBar: "Show decision results in the status bar",
 	statusBarDesc:
-		"Shows only \"JEV\" when ready, and \"short name confidence\" with a result. Click it to open the full decision details.",
+		"Shows only \"JEV\" when ready, and \"short name confidence\" with a result. Click it (or the button in the notification on mobile) to open the full decision details.",
 	settingClearMs: "Result display duration",
 	clearMsDesc:
-		"In seconds; reverts to \"Ready\" afterwards. Enter 0 to keep it visible.",
+		"In seconds; reverts to \"Ready\" afterwards. Enter 0 to keep it visible. Also controls how long the status bar \"Undo\" and \"Accept\" buttons stay.",
 
 	sectionMaintenance: "Cache & reset",
 	settingCacheMinutes: "Decision cache duration",
 	cacheDesc:
 		"In minutes. Unchanged content reuses the last judgment, saving calls.",
-	settingResetBar: "Reset & clear",
-	resetBarDesc:
-		"Currently {count} cached entries. Every action below asks for confirmation first.",
-	overflowClearCache: "Clear decision cache",
-	overflowRestoreAll: "Restore all defaults (incl. API Key)",
-	clearCacheTitle: "Clear decision cache",
-	clearCacheBody:
-		"Currently {count} cached entries. After clearing, every note needs a fresh JEV call next time, costing extra usage.",
-	confirmClearCacheBtn: "Clear cache",
-	noticeCacheCleared: "Cache cleared.",
+	settingClearCache: "Clear decision cache",
+	clearCacheDesc:
+		"Currently {count} cached entries. Clearing makes every note call JEV again next time; you can undo right after clearing.",
+	clearCacheBtn: "Clear cache",
+	settingRestoreAll: "Restore all defaults",
+	restoreAllDesc:
+		"Clears the API Key, every category's criteria, thresholds and cache duration, and clears the decision cache. Hand-written criteria cannot be recovered.",
+	restoreAllLineApiKey: "The API Key is cleared and must be obtained and entered again.",
+	restoreAllLineCategories:
+		"{count} categories (including the criteria you wrote) return to the initial 6 defaults.",
+	restoreAllLineSettings:
+		"Thresholds, watch scope, cache duration and every other setting return to defaults.",
+	restoreAllLineCache: "The decision cache is cleared; undo history is kept.",
+	restoreAllLineIrreversible: "This cannot be undone.",
+	restoreAllCheckbox: "I understand this clears my API Key and all category criteria",
 	restoreAllTitle: "Restore all default settings",
-	restoreAllBody:
-		"Everything — API Key, categories, thresholds and cache duration — returns to its initial state, and the decision cache is cleared. Undo history is kept. This cannot be undone.",
 	confirmRestoreAllBtn: "Restore all settings",
 	noticeAllRestored: "Default settings restored.",
 };
@@ -408,17 +488,22 @@ const zh: Record<keyof typeof en, string> = {
 	expand: "展开",
 	collapse: "收起",
 	enable: "启用",
+	disable: "停用",
 	folderMissing: "（不存在）",
 
 	// ---- 命令与菜单 ----
-	cmdRouteSuggest: "判断当前笔记并给出去向建议",
-	cmdRouteMove: "判断当前笔记并直接移动",
+	cmdRouteSuggest: "给当前笔记一个去向建议",
+	cmdRouteMove: "判断并直接移动当前笔记",
 	cmdJudgeOnly: "只判断当前笔记（不移动）",
+	cmdPickNote: "判断一篇笔记…",
 	cmdScanInbox: "扫描收件箱并批量处理",
 	cmdAcceptLast: "接受上一次建议并移动笔记",
 	cmdUndoLast: "撤销上一次分流",
 	cmdShowDecision: "查看最近一次判断详情",
-	cmdToggleAutoRoute: "切换自动分流开关",
+	cmdEnableAutoRoute: "开启自动分流",
+	cmdDisableAutoRoute: "关闭自动分流",
+	notePickerPlaceholder: "选择要判断的笔记…",
+	notePickerEmpty: "没有找到匹配的笔记",
 	ribbonScan: "JEV：扫描收件箱并处理",
 	menuSuggest: "JEV：判断并给出去向建议",
 	menuJudgeOnly: "JEV：只判断（不移动）",
@@ -428,6 +513,8 @@ const zh: Record<keyof typeof en, string> = {
 	statusReady: "就绪",
 	statusHint: "查看判断详情",
 	ariaShowDecision: "查看最近一次判断详情",
+	ariaOpenSettings: "打开插件设置",
+	statusIdleAutoRoute: "JEV · 自动分流",
 	undoLabel: "撤销",
 	ariaUndo: "撤销上一次分流",
 	acceptLabel: "接受",
@@ -448,10 +535,12 @@ const zh: Record<keyof typeof en, string> = {
 	statusScanMoved: "扫描完成 {count} 篇已移动",
 
 	// ---- 通知 ----
-	noticeMissingKey: "请在插件设置中填写 API Key。",
-	noticeJudgeFailed: "JEV 判断失败：{message}",
-	noticeAutoRouteOn: "自动分流已开启",
+	noticeMissingKey: "尚未填写 API Key，暂时无法判断。",
+	noticeOpenSettings: "打开设置",
+	noticeAutoRouteOn: "自动分流已开启：{folders} 里的新笔记会被自动判断。",
+	noticeAutoRouteOnAction: "关闭",
 	noticeAutoRouteOff: "自动分流已关闭",
+	noticeJudgeFailed: "JEV 判断失败：{message}",
 	noticeNoteMissing: "找不到这条笔记（可能已被移动或删除）。",
 	noticeRouted: "已分流：{key} {label}（{pct}%）→ {folder}",
 	noticeRoutedRenamed: "已分流：{key} {label}（{pct}%）→ {folder}，因同名冲突改名为 {name}",
@@ -464,13 +553,17 @@ const zh: Record<keyof typeof en, string> = {
 	noticeDeletionCategoryMissing:
 		"未指定删除类分类（或所选分类已停用），删除处置设置当前不会生效。请在 设置 → JEV Inbox Router → 自动分流 里指定。",
 	noticeMoveFailed: "移动失败：{message}",
-	noticeInboxEmpty: "收件箱里没有可处理的笔记：{folders}",
+	noticeInboxEmpty:
+		"「{folders}」里没有可处理的 Markdown 笔记（只扫描 .md，且正文需超过 {minChars} 字）。",
+	noticeInboxEmptyAction: "修改监听范围",
 	noticeScanProgress: "JEV 处理中… {index}/{total}\n{path}",
 	noticeScanSuggest:
 		"扫描完成：共 {total} 篇 · 已给出建议 {suggested} 条 · 跳过 {skipped} · 失败 {failed}",
 	noticeScanMoved:
 		"扫描完成：共 {total} 篇 · 移动 {moved} · 仅标记 {marked} · 跳过 {skipped} · 失败 {failed}",
-	noticeNothingToUndo: "没有可撤销的分流记录。\n（插件重启后只保留最近几次）",
+	noticeNothingToUndoEmpty: "还没有分流过任何笔记，没有可撤销的记录。",
+	noticeNothingToUndoExhausted: "最近 {max} 条分流记录都已撤销。",
+	noticeNothingToUndoHint: "插件重启后只保留最近 {max} 次分流记录。",
 	noticeUndone: "已撤销：{path} → {previousPath}",
 	noticeUndoneKeptEdits: "已移回原位：{path} → {previousPath}（笔记在分流后被编辑过，内容未回滚）",
 	noticeUndoFailed: "撤销失败：找不到 {path}（可能已被移动或删除）。",
@@ -478,7 +571,12 @@ const zh: Record<keyof typeof en, string> = {
 	noticeUndoRetryMissing: "文件已不存在",
 	noticeUndoRetryConflict: "原位置已被同名文件占用",
 	noticeUndoRetryError: "文件没能挪回原位",
-	noticeNoDecisionYet: "这个会话里还没有产生过判断结果。",
+	noticeNoDecisionYet:
+		"还没有判断结果。先打开一篇笔记，再运行「给当前笔记一个去向建议」。",
+	noticeOpenCommandPalette: "打开命令面板",
+	noticeCacheEmpty: "缓存是空的，没有可清的内容。",
+	noticeCacheClearedCount: "已清空 {count} 条判断缓存。",
+	noticeCacheRestored: "缓存已恢复。",
 	noticeMobileUndoText: "已移动到 {folder}。",
 	noticeMobileAcceptText: "建议：把 {name} 移动到 {folder}。",
 	noticeMobileUndoLabel: "撤销",
@@ -520,31 +618,54 @@ const zh: Record<keyof typeof en, string> = {
 
 	// ---- modals.ts ----
 	decisionTitle: "JEV 分流判断",
+	decisionNoteMissing: "这条判断对应的笔记已不在库中，无法移动。",
+	decisionCriteriaLabel: "判据（送给模型的说明）",
+	decisionCriteriaEmpty: "（未填写判据，将用分类名判断。）",
+	decisionCriteriaCopy: "复制判据",
+	decisionCriteriaCopied: "已复制判据。",
+	decisionDiagnosticsCopy: "复制诊断信息",
+	decisionDiagnosticsCopied: "已复制诊断信息。",
+	decisionDiagnostics:
+		"模型：{model}\n输入 tokens：{tokens}\n模型自报置信：{conf}\n判断时间：{time}",
+	decisionFootTime: "判断时间 {time}",
+	decisionValueNote: "仅作参考，不影响是否移动。",
+	copyFailed: "复制失败，请手动选中文本。",
+	btnStay: "先不动",
 	kvConfidence: "置信度",
 	kvMargin: "领先优势",
 	kvValue: "长期价值",
-	kvRequirement: "要求",
 	confidenceValue: "{value}（门槛 {threshold}）",
 	marginValue: "{value}（门槛 {threshold}）",
 	valueNotAssessed: "未评估",
 	gatePassed: "已过双门槛",
 	gateNotPassed: "未达标",
-	modelConfidenceFoot: "自报置信 {pct}",
 	ctaMoveTo: "移动到 {folder}",
 	ctaMoveToRoot: "移动到 库根目录",
 	btnOther: "换个去向…",
 	menuReroute: "重新判断",
 	menuRemoveBlock: "移除判断信息块",
 	pickerTitle: "选择去向分类",
-	pickerEmpty: "没有启用中的分类，请先在设置里启用",
+	pickerMovingPrefix: "将移动：",
+	pickerOriginalTag: "原判",
+	pickerCriteriaFallback: "未填写判据，按分类名判断",
+	pickerDeletionNotice:
+		"被判为「应该删除」的分类：在这里手动选择会直接移动文件，不套用自动分流的删除处置。",
+	pickerSearchPlaceholder: "筛选分类…",
+	pickerEmptyNone: "还没有任何分类。",
+	pickerEmptyDisabled: "{count} 个分类都已停用。",
+	pickerOpenSettings: "打开分类设置",
 	folderPickerPlaceholder: "输入关键字过滤…",
 	conflictTitle: "目标位置已有同名笔记",
-	conflictBody:
-		"「{name}」已存在于 {folder}。覆盖会把原文件移到回收站；改名会保留原文件并给新笔记加序号。",
-	conflictOverwrite: "覆盖",
+	conflictMoveLine: "将把「{note}」移到 {folder}。",
+	conflictExistsLine: "目标位置已有同名笔记「{name}」。",
+	conflictRenameLine: "选「保留两者」会把这篇新笔记改名为「{renamed}」，原笔记保留。",
+	conflictOverwriteLine: "选「覆盖」会把已有的「{name}」移到回收站。",
+	conflictCancel: "跳过这篇（保持原位）",
+	conflictOverwrite: "覆盖（旧笔记到回收站）",
 	conflictRename: "保留两者（新笔记改名）",
 	removeBlockTitle: "移除判断信息块",
-	removeBlockBody: "确定从这篇笔记移除 JEV 判断信息块？正文不受影响，但「撤销上一次分流」无法恢复这块内容。",
+	removeBlockBody:
+		"将从「{name}」移除 JEV 判断信息块？块里的去向、置信度与概率分布会从笔记正文中删除；「撤销上一次分流」无法恢复这块内容。",
 	confirmRemoveBlock: "移除判断块",
 
 	// ---- jev-client.ts ----
@@ -569,17 +690,24 @@ const zh: Record<keyof typeof en, string> = {
 	// ---- settings-tab.ts ----
 	settingsIntro:
 		"JEV 只做一件事：判断这条笔记属于哪一类，然后把它送到对应的文件夹。它不会改写、扩写、总结你的任何内容。",
+	introChecklistAddKey: "还差 API Key：填好并点「测试连接」后就能开始。",
+	introChecklistReady: "API Key 已填写。",
+	introChecklistAutoOff: "自动分流当前关闭，只会在你手动运行命令时判断。",
 	sectionApi: "JEV 接口",
 	apiKeyPlaceholder: "apikey_… 或 sk-…",
-	apiKeyDesc:
-		"TypeSafe 的 key，在 console.typesafe.ai/settings/keys 获取。以明文存在本插件的 data.json 里，不会上传到别的地方。",
+	apiKeyDescBefore: "TypeSafe 的 key，在 ",
+	apiKeyDescAfter: " 获取。以明文存在本插件的 data.json 里，不会上传到别的地方。",
 	settingEndpoint: "端点地址",
-	endpointDesc: "默认 {endpoint}。只有走自建代理时才需要改。",
+	endpointDescBefore: "默认 ",
+	endpointDescAfter: "。只有走自建代理时才需要改。",
 	settingModel: "模型",
-	modelDesc: "jev-latest 会跟随最新版本；也可以写死版本号，例如 jev-1.13.0。",
+	modelDescBefore: "jev-latest 会跟随最新版本；也可以写死版本号，例如 ",
+	modelDescAfter: "。",
 	settingTestConnection: "测试连接",
 	testConnectionDesc:
 		"发一条样例笔记给 JEV，确认 Key、端点、分类配置都能正常工作。",
+	testConnInlineOk: "上次测试：通过（判为 {key} {label} → {folder}）",
+	testConnInlineFail: "上次测试：失败（{message}）",
 	btnTest: "测试",
 	btnTesting: "测试中…",
 	testSampleTitle: "明天的产品评审",
@@ -596,20 +724,22 @@ const zh: Record<keyof typeof en, string> = {
 	presetMeta: "{count} 个分类 · → {folder}",
 	settingApplyMode: "应用方式",
 	applyModeDesc:
-		"替换会用预设覆盖现有分类（应用前自动存快照，可一键还原）；追加则保留现有分类，把预设排在后面。",
-	optionReplace: "替换现有分类（推荐）",
+		"替换（推荐）会用预设覆盖现有分类（应用前自动存快照，可一键还原）；追加则保留现有分类，把预设排在后面。",
+	optionReplace: "替换现有分类",
 	optionAppend: "追加为新分类",
 	ariaCreateFolders: "同时创建预设的文件夹",
-	applyBarWithPreset: "将应用：{name}",
+	applyCreateFoldersDesc: "开启后，应用预设时会一并创建缺失的文件夹。",
+	presetDetailsView: "查看分类",
+	presetDetailsHide: "收起分类",
 	applyBarName: "应用预设",
-	applyBarDescConfirm: "应用前会弹窗确认，写清楚会改动什么。",
+	applyBarDescWithPreset: "将应用：{name}。应用前会弹窗列出会改动的内容。",
 	applyBarDescPick: "先在上面点选一套预设。",
 	btnApplyPreset: "应用选中的预设",
 	btnRestorePrevious: "还原上一次组织方式",
-	applyReplaceLine1:
-		"将把 {count} 个分类替换为「{name}」预设（{preview}）。",
+	restorePreviousNoneHint: "暂时没有可还原的快照（应用预设或删除分类后才有）。",
+	applyReplaceLead: "将用「{name}」预设替换现有的 {count} 个分类：",
 	applyReplaceLine2:
-		"你现有的 {count} 个分类会先存为快照，可在下方一键还原。",
+		"你现有的 {count} 个分类会先存为快照；应用后「组织方式」里会出现「还原上一次组织方式」按钮，可一键还原。",
 	applyAppendLine:
 		"将把「{name}」预设的 {count} 个分类追加到现有 {existing} 个分类之后（共 {total} 个，超过上限会中止）。",
 	applyCreateFoldersLine: "并创建缺失的文件夹：{folders}。",
@@ -631,7 +761,8 @@ const zh: Record<keyof typeof en, string> = {
 
 	sectionCategories: "分类与去向",
 	categoriesHint:
-		"每一行是一个分类。判据描述是喂给 JEV 的说明，写得越具体，判断越准。去向决定这条笔记被送到哪个文件夹。想换个整体的组织方式，去上面的「组织方式」选预设；单个分类随时可以改。",
+		"每一行是一个分类。开头的字母是分类的固定标识（key），会写进笔记的 jev-category 字段，改名不会改变它。判据描述是喂给 JEV 的说明，写得越具体，判断越准；去向决定这条笔记被送到哪个文件夹。展开任意一行即可编辑。",
+	criteriaEmptySnippet: "未填写判据，将按分类名判断",
 	btnAddCategory: "新增分类",
 	noticeMaxCategories: "最多 {max} 个分类。",
 	newCategoryName: "新分类",
@@ -651,8 +782,11 @@ const zh: Record<keyof typeof en, string> = {
 	placeholderCategoryName: "分类名",
 	ariaCategoryName: "分类 {key} 的名称",
 	ariaEnableCategory: "启用 {key} {label}",
+	settingCategoryName: "分类名称",
+	categoryDisabledNote: "此分类已停用：启用后，下列设置才会参与判断。",
 	settingTargetFolder: "目标文件夹",
-	targetFolderDesc: "这条笔记最终被送到哪里。",
+	targetFolderDesc: "这条笔记最终被送到哪里。文件夹不存在时会在首次分流时自动创建。",
+	ariaPickFolder: "选择 {label} 的目标文件夹",
 	settingCriteria: "判据描述",
 	criteriaDesc: "告诉 JEV 什么内容算这一类。写得越具体越准。",
 	settingShortName: "状态栏短名",
@@ -661,52 +795,67 @@ const zh: Record<keyof typeof en, string> = {
 	tagDesc: "分流时写进 frontmatter 的 tags，留空则不写。",
 	settingColor: "配色",
 	colorDesc: "界面上的小圆点和概率条颜色。",
+	settingOrderAndDelete: "排序与删除",
+	orderDeleteDesc:
+		"上移 / 下移调整顺序；删除只移除这个分类的配置，不影响文件夹与笔记。",
 	tooltipMoveUp: "上移",
 	tooltipMoveDown: "下移",
 	tooltipDelete: "删除该分类",
 	noticeMinCategories: "至少保留 2 个分类。",
 
 	sectionAuto: "自动分流",
-	settingMoveOnJudge: "判断后自动移动",
+	settingMoveOnJudge: "判断后直接移动文件",
 	moveOnJudgeDesc:
-		"关闭（推荐）= 判断后只在状态栏给建议，由你一键接受；开启 = 判断达标后直接移动文件，无需确认。",
-	settingAutoRoute: "启用自动分流",
+		"关闭（推荐）= 判断后在状态栏给建议（移动端为通知里的按钮），由你一键接受；开启 = 判断达标后直接移动文件，无需确认。",
+	settingAutoRoute: "监听新笔记并自动判断",
 	autoRouteDesc:
-		"开启后，落在 index 目录里的笔记在停止编辑若干秒后会被自动判断。建议先用手动命令试几次再打开。",
+		"开启后，落在 index 目录里的笔记在停止编辑若干秒后会被自动判断，再按上一项决定给建议还是直接移动。",
+	autoRouteDescOff: "自动分流已关闭，以下设置暂不生效。建议先用手动命令试几次再打开。",
 	settingWatchScope: "监听范围",
 	watchScopeDesc: "只处理 index 目录；「整个库」会判断每篇新笔记（慎用）。",
 	optionWatchInbox: "只监听 index 目录",
 	optionWatchVault: "监听整个库",
 	settingIndexFolder: "index 目录（新建笔记的落点）",
-	indexFolderDesc:
-		"JEV 监听这个目录，判断后给出建议去向。建议把 Obsidian 的「新笔记默认位置」也设到这里（设置 → 文件与链接）。",
+	indexFolderDescBefore:
+		"JEV 监听这个目录，判断后给出建议去向。建议把 Obsidian 的「新笔记默认位置」也设到这里（设置 → ",
+	settingFilesLinks: "文件与链接",
+	indexFolderDescAfter: "）。",
 	settingDelay: "停止编辑后等待",
-	delayDesc: "单位秒。你还在打字时不会触发判断。",
+	delayDesc: "单位秒（1–60）。你还在打字时不会触发判断。",
 	settingConfirm: "自动分流前确认",
 	confirmDesc: "打开后，每次自动分流都会先弹窗让你看一眼去向，再决定是否移动。",
 	settingMinChars: "最短内容长度",
 	minCharsDesc: "去掉标记符号后不足这么多字符就不判断，避免为空白笔记浪费调用。",
 	settingConfidence: "置信度门槛",
 	confidenceDesc:
-		"被选中选项的概率下限（0~1）。六个分类做单选时概率天然分散，0.4 左右比较合适；调高会更保守。",
+		"被选中选项的概率下限（0.1–0.9）。六个分类做单选时概率天然分散，0.4 左右比较合适；调高会更保守。",
 	settingMargin: "领先优势门槛",
 	marginDesc:
-		"首选概率 ÷ 次选概率。低于这个倍数说明 JEV 在两三类之间摇摆，此时只标记不移动。",
+		"首选概率 ÷ 次选概率（1–5×）。低于这个倍数说明 JEV 在两三类之间摇摆，此时只标记不移动。",
 	settingLowValue: "同时询问长期价值",
 	lowValueDesc:
 		"额外问一句这条笔记值不值得留，结果写在判断块里，帮助你决定要不要清理。",
+
+	sectionDeletionGate: "删除类安全闸",
 	settingDeletion: "被判为「应该删除」时",
-	deletionDesc: "无论如何插件都不会删除文件。",
 	settingDeletionCategory: "删除类分类",
-	deletionCategoryDesc: "哪个分类算「应该删除」；下面的删除处置只对这个分类生效。",
-	deletionCategoryDescNone: "未指定删除类分类（或所选分类已停用）——下面的删除处置不会生效，请指定一个分类。",
+	deletionCategoryDesc: "哪个分类算「应该删除」；下面的处置只对这个分类生效。",
+	deletionCategoryDescNone:
+		"还没有指定删除类分类（或所选分类已停用），下面的删除处置不会生效。请先指定一个分类。",
 	optionDeletionCategoryNone: "未指定",
-	deleteCategoryTitle: "删除分类",
-	deleteCategoryBody:
-		"确定删除分类 {key} {label}？它的判据描述与目标文件夹（{folder}）会一并删除。此操作不可撤销。",
+	deletionDescMark: "只在该分类上做标记，不移动文件（推荐）。插件不会删除文件。",
+	deletionDescMove: "会把该分类的笔记移到它的目标文件夹（{folder}）。插件只移动文件，不会删除文件。",
+	deletionDescIgnore: "不做任何处理，笔记留在原处。",
+	deletionDescNone: "删除类分类未指定，此项暂不生效。",
+	deleteCategoryTitleFor: "删除分类 {key} {label}",
+	deleteCategoryLead: "将删除分类 {key} {label}：",
+	deleteCategoryCriteriaLabel: "判据描述（送给模型的说明）",
+	deleteCategoryCriteriaEmpty: "（未填写判据）",
+	deleteCategoryFolderLine: "目标文件夹：{folder}（文件夹本身不受影响）",
+	deleteCategoryRestoreHint: "删除后可在「组织方式」里用「还原上一次组织方式」恢复。",
 	confirmDeleteCategory: "删除分类",
 	noticeCategoryDeleted: "已删除分类 {key} {label}。",
-	optionDeletionMark: "只标记，不移动（推荐）",
+	optionDeletionMark: "只标记，不移动",
 	optionDeletionMove: "移动到该分类的文件夹",
 	optionDeletionIgnore: "完全不处理",
 
@@ -715,6 +864,7 @@ const zh: Record<keyof typeof en, string> = {
 	blockEnabledDesc:
 		"在笔记里留一段判断结果，方便日后回溯「它为什么在这里」。只写数据，不改动你的正文。",
 	settingPlacement: "插入位置",
+	settingPlacementDesc: "正文开头：打开笔记第一眼就能看到；正文末尾：不打断阅读。",
 	optionTop: "正文开头",
 	optionBottom: "正文末尾",
 	settingBlockStyle: "显示样式",
@@ -732,25 +882,28 @@ const zh: Record<keyof typeof en, string> = {
 	sectionStatusBar: "状态栏",
 	settingStatusBar: "在状态栏显示判断结果",
 	statusBarDesc:
-		"就绪时只显示「JEV」，有结果时显示「分类短名 置信度」。点一下可以打开完整判断信息。",
+		"就绪时只显示「JEV」，有结果时显示「分类短名 置信度」。点一下（移动端为通知里的按钮）可以打开完整判断信息。",
 	settingClearMs: "结果保留时长",
-	clearMsDesc: "单位秒，到点后收成「就绪」。填 0 表示一直显示。",
+	clearMsDesc:
+		"单位秒，到点后收成「就绪」。填 0 表示一直显示。同时决定状态栏「撤销」「接受」按钮保留多久。",
 
 	sectionMaintenance: "缓存与重置",
 	settingCacheMinutes: "判断结果缓存时长",
 	cacheDesc: "单位分钟。内容没变就直接复用上一次的判断，省调用。",
-	settingResetBar: "重置与清空",
-	resetBarDesc: "当前缓存 {count} 条。以下动作都会先弹窗确认。",
-	overflowClearCache: "清空判断缓存",
-	overflowRestoreAll: "恢复全部默认设置（含 API Key）",
-	clearCacheTitle: "清空判断缓存",
-	clearCacheBody:
-		"当前缓存 {count} 条。清空后，所有笔记下次都需要重新调用 JEV 判断，会消耗额外调用。",
-	confirmClearCacheBtn: "清空缓存",
-	noticeCacheCleared: "缓存已清空。",
+	settingClearCache: "清空判断缓存",
+	clearCacheDesc:
+		"当前缓存 {count} 条。清空后所有笔记下次都要重新判断，会多消耗调用；清空后可在提示里撤销。",
+	clearCacheBtn: "清空缓存",
+	settingRestoreAll: "恢复全部默认设置",
+	restoreAllDesc:
+		"会清空 API Key、全部分类的判据描述、门槛与缓存时长，并清空判断缓存。你手写的判据无法找回。",
+	restoreAllLineApiKey: "API Key 会被清空，需要重新获取并填写。",
+	restoreAllLineCategories: "{count} 个分类（含你手写的判据描述）会恢复为初始的 6 个默认分类。",
+	restoreAllLineSettings: "门槛、监听范围、缓存时长等设置全部回到默认值。",
+	restoreAllLineCache: "判断缓存会被清空；撤销历史保留。",
+	restoreAllLineIrreversible: "此操作不可撤销。",
+	restoreAllCheckbox: "我明白这会清空 API Key 和全部分类判据",
 	restoreAllTitle: "恢复全部默认设置",
-	restoreAllBody:
-		"包括 API Key、分类、门槛与缓存时长在内的全部设置都会回到初始状态，并清空判断缓存（撤销历史保留）。此操作不可撤销。",
 	confirmRestoreAllBtn: "恢复全部设置",
 	noticeAllRestored: "已恢复默认设置。",
 };

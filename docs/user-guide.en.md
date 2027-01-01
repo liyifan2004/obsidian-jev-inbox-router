@@ -25,8 +25,8 @@ Category names, criteria descriptions, and target folders are all editable in th
 
 ## Safety boundaries
 
-- **Never deletes files.** Notes judged "should be deleted" are only flagged, or moved to a dedicated folder per your settings. The deletion category is chosen explicitly under Settings → Auto routing → Deletion category; you are notified when it is not set.
-- **Name conflicts are never silent.** When the target folder already has a note with the same name, a dialog lets you choose: Overwrite (existing file moves to trash), Keep both and rename the new note, or Cancel.
+- **Never deletes files.** Notes judged "should be deleted" are only flagged, or moved to a dedicated folder per your settings. The deletion category is chosen explicitly under Settings → Deletion safety gate → Deletion category; when it is not set, that group shows a warning and the deletion handling is disabled.
+- **Name conflicts are never silent.** When the target folder already has a note with the same name, a dialog lets you choose: Overwrite (existing file moves to trash), Keep both and rename the new note (the dialog shows the new file name), or Skip this note.
 - **Double gate before auto-move.** Both confidence (probability of the chosen option) and lead margin (top ÷ runner-up) must pass, otherwise the note is only flagged.
 - Auto-routing is **off by default**. Try it manually a few times first; enable it once you trust the judgments.
 - Results are cached by content fingerprint; unchanged content is never re-judged.
@@ -35,15 +35,14 @@ Category names, criteria descriptions, and target folders are all editable in th
 
 | Action | Entry |
 |---|---|
-| Judge the current note and suggest | Command palette: `JEV：判断当前笔记并给出去向建议` |
-| Judge the current note and move | Command palette: `JEV：判断当前笔记并直接移动` |
-| Accept the last suggestion | Status bar "Accept", or command palette: `JEV：接受上一次建议并移动笔记` |
-| Judge without moving | Command palette: `JEV：只判断当前笔记（不移动）` |
+| Suggest a destination for the current note | Command palette: `Suggest a destination for the current note` |
+| Judge and move the current note | Command palette: `Judge and move the current note` |
+| Accept the last suggestion | Status bar "Accept", or command palette: `Accept last suggestion and move the note` |
+| Judge without moving | Command palette: `Judge current note only (no move)` |
+| Pick a note to judge when none is open | Command palette: `Judge a note…` |
 | Batch-process the inbox | The inbox icon on the left ribbon, or command palette: `JEV：扫描收件箱并批量处理` |
 | Undo the last routing | Command palette: `JEV：撤销上一次分流` |
 | Act on a single file | File explorer / editor context menu → JEV commands |
-
-> Commands are currently registered with Chinese names; the UI language follows the model answers. English command names are on the roadmap.
 
 ## Configuration
 
@@ -59,7 +58,7 @@ The settings page includes an "Organization" section with 6 built-in category sc
 
 ### Suggest mode (default)
 
-By default, judging **never moves files**: the status bar shows the suggestion with an "Accept" item next to it — clicking it (or running the `JEV：接受上一次建议并移动笔记` command) performs the move. Your explicit click counts as human confirmation and bypasses the double gate — the gate only guards unattended auto-moves. To let the plugin move qualifying judgments automatically, enable "Auto-move after judging" in the auto-routing section; existing users keep their current auto-routing behavior after upgrading.
+By default, judging **never moves files**: the status bar shows the suggestion with an "Accept" item next to it — clicking it (or running the `Accept last suggestion and move the note` command) performs the move. Your explicit click counts as human confirmation and bypasses the double gate — the gate only guards unattended auto-moves. To let the plugin move qualifying judgments automatically, enable "Move files directly after judging" in the auto-routing section; existing users keep their current auto-routing behavior after upgrading.
 
 ### Index folder
 

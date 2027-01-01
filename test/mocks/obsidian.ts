@@ -245,18 +245,26 @@ export class Modal {
 	}
 }
 
+/** 确认框复选框记录（测试用来断言高危确认门禁）。 */
+export const __confirmationCheckboxes: Array<{
+	label: string;
+	cb: (value: boolean) => unknown;
+}> = [];
+
 /** Obsidian 1.13+ 官方确认框桩（链式 API）。 */
 export class ConfirmationModal extends Modal {
 	buttonContainerEl: HTMLElement = makeStubElement();
 	addClass(_cls: string): this {
 		return this;
 	}
-	addCheckbox(_label: string, _cb: (value: boolean) => unknown): this {
+	addCheckbox(label: string, cb: (value: boolean) => unknown): this {
+		__confirmationCheckboxes.push({ label, cb });
 		return this;
 	}
 	addButton(cb: (btn: never) => unknown): this {
 		const button = {
 			text: "",
+			disabled: false,
 			setButtonText: (text: string) => {
 				button.text = text;
 				return button;
@@ -266,6 +274,11 @@ export class ConfirmationModal extends Modal {
 			setSecondary: () => button,
 			setCancel: () => button,
 			setInitialFocus: () => button,
+			setIcon: () => button,
+			setDisabled: (disabled: boolean) => {
+				button.disabled = disabled;
+				return button;
+			},
 			onClick: (_handler: () => unknown) => button,
 		};
 		cb(button as never);
@@ -481,8 +494,10 @@ export class Setting {
 	controls: string[] = [];
 	/** 附加按钮的个数。 */
 	extraButtons = 0;
-	/** 按钮的文案与回调。 */
-	buttons: { text: string; onClick: () => unknown }[] = [];
+	/** 是否被 setDisabled(true) 标记为不可用。 */
+	disabled = false;
+	/** 按钮的文案与回调（含注册 onClick 时的禁用状态）。 */
+	buttons: { text: string; onClick: () => unknown; disabled?: boolean }[] = [];
 	/** extraSettingsEl —— addOverflowButton 用它定位菜单。 */
 	extraSettingsEl: HTMLElement = makeStubElement();
 	/**
@@ -541,7 +556,8 @@ export class Setting {
 		return this;
 	}
 
-	setDisabled(): this {
+	setDisabled(disabled = true): this {
+		this.disabled = disabled;
 		return this;
 	}
 
@@ -571,6 +587,7 @@ export class Setting {
 
 	addButton(cb: (b: ButtonComponent) => void): this {
 		this.controls.push("button");
+		let disabled = false;
 		const button: ButtonComponent = {
 			setButtonText: (text: string) => {
 				button.text = text;
@@ -580,10 +597,14 @@ export class Setting {
 			setTooltip: () => button,
 			setCta: () => button,
 			setWarning: () => button,
-			setDisabled: () => button,
+			setDestructive: () => button,
+			setDisabled: (value: boolean) => {
+				disabled = value;
+				return button;
+			},
 			text: "",
 			onClick: (fn: () => unknown) => {
-				this.buttons.push({ text: button.text, onClick: fn });
+				this.buttons.push({ text: button.text, onClick: fn, disabled });
 				return button;
 			},
 		};
@@ -611,7 +632,11 @@ export class Setting {
 			inputEl: {
 				type: "text",
 				rows: 2,
+				readOnly: false,
+				value: "",
 				addClass: () => undefined,
+				setAttribute: () => undefined,
+				addEventListener: () => undefined,
 				parentElement: null,
 			},
 		};
@@ -628,7 +653,11 @@ export class Setting {
 			inputEl: {
 				type: "textarea",
 				rows: 2,
+				readOnly: false,
+				value: "",
 				addClass: () => undefined,
+				setAttribute: () => undefined,
+				addEventListener: () => undefined,
 				parentElement: null,
 			},
 		};
@@ -682,7 +711,8 @@ export interface ButtonComponent {
 	setTooltip(tooltip: string): ButtonComponent;
 	setCta(): ButtonComponent;
 	setWarning(): ButtonComponent;
-	setDisabled(): ButtonComponent;
+	setDestructive(): ButtonComponent;
+	setDisabled(disabled: boolean): ButtonComponent;
 	onClick(fn: () => unknown): ButtonComponent;
 }
 
@@ -701,7 +731,11 @@ export interface TextComponent {
 	inputEl: {
 		type: string;
 		rows: number;
+		readOnly?: boolean;
+		value?: string;
 		addClass(...classes: string[]): void;
+		setAttribute?(name: string, value: string): void;
+		addEventListener?(name: string, handler: unknown): void;
 		parentElement: HTMLElement | null;
 	};
 }
