@@ -181,8 +181,9 @@ export function addSettingRow(
 	name: string,
 	desc: string | undefined,
 	build: (setting: Setting) => void
-): void {
+): Setting {
 	const setting = new Setting(root).setName(name);
 	if (desc) setting.setDesc(desc);
 	build(setting);
+	return setting;
 }

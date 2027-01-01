@@ -41,6 +41,20 @@ function criteriaSnippet(text: string, max = 60): string {
 	return `${flat.slice(0, max)}…`;
 }
 
+/**
+ * 折叠行里的目标文件夹摘要：短路径完整显示；过长时保留末尾目录名
+ * （保留区分度最高的尾部，而不是全都截成同一个前缀）。
+ */
+function compactFolderPath(folder: string, max = 14): string {
+	const clean = folder.trim();
+	if (!clean || clean.length <= max) return clean;
+	const parts = clean.split("/").filter(Boolean);
+	const tailTwo = parts.slice(-2).join("/");
+	if (tailTwo && tailTwo.length <= max) return `…/${tailTwo}`;
+	const last = parts[parts.length - 1] ?? clean;
+	return `…/${last}`;
+}
+
 /** 把一个设置行置为不可用（在控件挂完之后调用，确保子控件一起禁用）。 */
 function disableRow(setting: Setting): void {
 	setting.settingEl.addClass("jev-row-disabled");
@@ -251,6 +265,28 @@ export class JevSettingTab extends PluginSettingTab {
 		} catch {
 			// 内部入口不可用时静默降级
 		}
+	}
+
+	/** 把只读文本框变成文件夹选择器入口：外观与其它 text-input 完全一致。 */
+	private attachFolderPicker(
+		input: HTMLInputElement,
+		ariaLabel: string,
+		onPick: (folder: string) => void
+	): void {
+		input.readOnly = true;
+		input.addClass("text-input", "jev-folder-input");
+		input.setAttribute("aria-label", ariaLabel);
+		input.setAttribute("title", ariaLabel);
+		const open = (): void => {
+			new FolderPickerModal(this.app, this.folders, onPick).open();
+		};
+		input.addEventListener("click", open);
+		input.addEventListener("keydown", (event) => {
+			if (event.key === "Enter" || event.key === " ") {
+				event.preventDefault();
+				open();
+			}
+		});
 	}
 
 	/** 把一个 ⋯ 图标按钮挂到设置项右侧，用来收纳同类动作 */
@@ -613,6 +649,8 @@ export class JevSettingTab extends PluginSettingTab {
 				: t("applyConfirmTitleAppend", { name: preset.name }),
 			body,
 			confirmText: replace ? t("confirmReplace") : t("confirmAppend"),
+			// 应用预设会先存快照、可一键还原：与设置页的紫色主按钮保持一致
+			tone: "primary",
 			confirmIcon: "rotate-ccw",
 			onConfirm: async () => {
 				if (replace) {
@@ -849,7 +887,7 @@ export class JevSettingTab extends PluginSettingTab {
 
 		const preview = head.createSpan({
 			cls: "jev-cat-folder-preview",
-			text: cat.folder ? `→ ${cat.folder}` : `→ ${t("vaultRoot")}`,
+			text: cat.folder ? `→ ${compactFolderPath(cat.folder)}` : `→ ${t("vaultRoot")}`,
 		});
 		preview.setAttribute("title", cat.folder || t("vaultRoot"));
 
@@ -900,8 +938,30 @@ export class JevSettingTab extends PluginSettingTab {
 		// ---- 展开区：编辑职责（改名的输入框在这里） ----
 		const body = card.createDiv({ cls: "jev-cat-body" });
 		body.setAttribute("id", bodyId);
+		if (!cat.enabled) body.addClass("is-disabled");
 
-		addSettingRow(body, t("settingCategoryName"), undefined, (setting) => {
+		if (!cat.enabled) {
+			const disabledNote = body.createDiv({ cls: "jev-cat-disabled-note" });
+			const disabledIcon = disabledNote.createSpan({ cls: "jev-cat-disabled-icon" });
+			setIcon(disabledIcon, "power");
+			disabledNote.createSpan({ text: t("categoryDisabledNote") });
+		}
+
+		const addBodyRow = (
+			name: string,
+			desc: string | undefined,
+			build: (setting: Setting) => void
+		): void => {
+			addSettingRow(body, name, desc, (setting) => {
+				build(setting);
+				if (!cat.enabled) {
+					setting.settingEl.addClass("jev-row-disabled");
+					setting.setDisabled(true);
+				}
+			});
+		};
+
+		addBodyRow(t("settingCategoryName"), undefined, (setting) => {
 			setting.addText((text) => {
 				text.inputEl.addClass("text-input", "jev-cat-body-input");
 				text.setValue(cat.label).onChange((v) => {
@@ -914,21 +974,21 @@ export class JevSettingTab extends PluginSettingTab {
 			});
 		});
 
-		addSettingRow(body, t("settingTargetFolder"), t("targetFolderDesc"), (setting) => {
-			setting.addButton((b) =>
-				b
-					.setButtonText(cat.folder ? cat.folder : t("rootParens"))
-					.setTooltip(t("ariaPickFolder", { label: cat.label }))
-					.onClick(() => {
-						new FolderPickerModal(this.app, this.folders, (folder) => {
-							cat.folder = folder;
-							void this.commit().then(() => this.refresh());
-						}).open();
-					})
-			);
+		addBodyRow(t("settingTargetFolder"), t("targetFolderDesc"), (setting) => {
+			setting.addText((text) => {
+				text.setValue(cat.folder || t("rootParens"));
+				this.attachFolderPicker(
+					text.inputEl,
+					t("ariaPickFolder", { label: cat.label }),
+					(folder) => {
+						cat.folder = folder;
+						void this.commit().then(() => this.refresh());
+					}
+				);
+			});
 		});
 
-		addSettingRow(body, t("settingCriteria"), t("criteriaDesc"), (setting) => {
+		addBodyRow(t("settingCriteria"), t("criteriaDesc"), (setting) => {
 			setting.addTextArea((text) => {
 				text.inputEl.rows = 4;
 				text.inputEl.addClass("text-input", "jev-wide-input");
@@ -942,7 +1002,7 @@ export class JevSettingTab extends PluginSettingTab {
 			});
 		});
 
-		addSettingRow(body, t("settingShortName"), t("shortNameDesc"), (setting) => {
+		addBodyRow(t("settingShortName"), t("shortNameDesc"), (setting) => {
 			setting.addText((text) => {
 				text.inputEl.addClass("text-input");
 				text.setValue(cat.short).onChange((v) => {
@@ -952,7 +1012,7 @@ export class JevSettingTab extends PluginSettingTab {
 			});
 		});
 
-		addSettingRow(body, t("settingTag"), t("tagDesc"), (setting) => {
+		addBodyRow(t("settingTag"), t("tagDesc"), (setting) => {
 			setting.addText((text) => {
 				text.inputEl.addClass("text-input");
 				text.setValue(cat.tag).onChange((v) => {
@@ -963,7 +1023,7 @@ export class JevSettingTab extends PluginSettingTab {
 		});
 
 		let hexEl: HTMLElement | null = null;
-		addSettingRow(body, t("settingColor"), t("colorDesc"), (setting) => {
+		addBodyRow(t("settingColor"), t("colorDesc"), (setting) => {
 			setting.addText((text) => {
 				text.inputEl.type = "color";
 				text.inputEl.addClass("jev-color-input");
@@ -985,7 +1045,7 @@ export class JevSettingTab extends PluginSettingTab {
 		});
 
 		// 排序与删除：独立一行，与常规编辑项分开；删除与排序物理隔离
-		addSettingRow(body, t("settingOrderAndDelete"), t("orderDeleteDesc"), (setting) => {
+		addBodyRow(t("settingOrderAndDelete"), t("orderDeleteDesc"), (setting) => {
 			setting.addExtraButton((b) => {
 				b.setIcon("arrow-up")
 					.setTooltip(t("tooltipMoveUp"))
@@ -1139,20 +1199,21 @@ export class JevSettingTab extends PluginSettingTab {
 					t("indexFolderDescAfter")
 				),
 				(setting) => {
-					setting.addButton((b) =>
-						b
-							.setButtonText(this.draft.indexFolder || t("rootParens"))
-							.onClick(() => {
-								new FolderPickerModal(this.app, this.folders, (folder) => {
-									const clean = folder.trim();
-									if (!clean) return;
-									this.draft.indexFolder = clean;
-									// indexFolder 与 inboxFolders 保持同步（多收件箱是高级用法，不再从 UI 暴露）
-									this.draft.inboxFolders = [clean];
-									void this.commit().then(() => this.refresh());
-								}).open();
-							})
-					);
+					setting.addText((text) => {
+						text.setValue(this.draft.indexFolder || t("rootParens"));
+						this.attachFolderPicker(
+							text.inputEl,
+							t("settingIndexFolder"),
+							(folder) => {
+								const clean = folder.trim();
+								if (!clean) return;
+								this.draft.indexFolder = clean;
+								// indexFolder 与 inboxFolders 保持同步（多收件箱是高级用法，不再从 UI 暴露）
+								this.draft.inboxFolders = [clean];
+								void this.commit().then(() => this.refresh());
+							}
+						);
+					});
 					if (autoOff) disableRow(setting);
 				}
 			);

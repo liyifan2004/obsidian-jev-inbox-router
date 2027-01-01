@@ -632,7 +632,11 @@ export class Setting {
 			inputEl: {
 				type: "text",
 				rows: 2,
+				readOnly: false,
+				value: "",
 				addClass: () => undefined,
+				setAttribute: () => undefined,
+				addEventListener: () => undefined,
 				parentElement: null,
 			},
 		};
@@ -649,7 +653,11 @@ export class Setting {
 			inputEl: {
 				type: "textarea",
 				rows: 2,
+				readOnly: false,
+				value: "",
 				addClass: () => undefined,
+				setAttribute: () => undefined,
+				addEventListener: () => undefined,
 				parentElement: null,
 			},
 		};
@@ -723,7 +731,11 @@ export interface TextComponent {
 	inputEl: {
 		type: string;
 		rows: number;
+		readOnly?: boolean;
+		value?: string;
 		addClass(...classes: string[]): void;
+		setAttribute?(name: string, value: string): void;
+		addEventListener?(name: string, handler: unknown): void;
 		parentElement: HTMLElement | null;
 	};
 }

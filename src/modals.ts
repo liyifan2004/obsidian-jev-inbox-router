@@ -67,7 +67,7 @@ export function showHintedNotice(message: string, hint: string, timeout = 6000):
 	new Notice(fragment, timeout);
 }
 
-type ConfirmIcon = "alert-triangle" | "trash-2" | "rotate-ccw" | "type" | "database";
+type ConfirmIcon = "alert-triangle" | "trash-2" | "rotate-ccw" | "type" | "database" | "check";
 
 /**
  * 给按钮加上 lucide 图标，同时保留文字。
@@ -97,24 +97,28 @@ export function confirmAction(
 		title: string;
 		body: string | DocumentFragment;
 		confirmText: string;
+		/** 可逆动作（如应用预设，带快照可还原）用 primary；不可逆删除类动作用 destructive */
+		tone?: "destructive" | "primary";
 		confirmIcon?: ConfirmIcon;
 		onConfirm: () => void | Promise<void>;
 	}
 ): void {
+	const destructive = options.tone !== "primary";
 	new ConfirmationModal(app)
 		.addClass("jev-modal")
 		.setTitle(options.title)
 		.setContent(options.body)
 		.addCancelButton(t("cancel"))
 		.addButton((btn) => {
-			const handler = btn
-				.setButtonText(options.confirmText)
-				.setDestructive()
-				.setCta()
-				.onClick(async () => {
-					await options.onConfirm();
-				});
-			addButtonIcon(btn, options.confirmIcon ?? "alert-triangle");
+			const base = btn.setButtonText(options.confirmText);
+			const styled = destructive ? base.setDestructive() : base;
+			const handler = styled.setCta().onClick(async () => {
+				await options.onConfirm();
+			});
+			addButtonIcon(
+				btn,
+				options.confirmIcon ?? (destructive ? "alert-triangle" : "check")
+			);
 			return handler;
 		})
 		.open();

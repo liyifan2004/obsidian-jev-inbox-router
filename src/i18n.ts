@@ -275,8 +275,8 @@ const en = {
 	presetMeta: "{count} categories · → {folder}",
 	settingApplyMode: "Apply mode",
 	applyModeDesc:
-		"Replace overwrites your current categories with the preset (a snapshot is saved first, restorable with one click); append keeps your categories and adds the preset after them.",
-	optionReplace: "Replace existing categories (recommended)",
+		"Replace (recommended) overwrites your current categories with the preset (a snapshot is saved first, restorable with one click); append keeps your categories and adds the preset after them.",
+	optionReplace: "Replace existing categories",
 	optionAppend: "Append as new categories",
 	ariaCreateFolders: "Also create the preset's folders",
 	applyCreateFoldersDesc: "When on, applying a preset also creates any missing folders.",
@@ -337,6 +337,8 @@ const en = {
 	ariaCategoryName: "Name of category {key}",
 	ariaEnableCategory: "Enable {key} {label}",
 	settingCategoryName: "Category name",
+	categoryDisabledNote:
+		"This category is disabled: the settings below apply once it is enabled.",
 	settingTargetFolder: "Target folder",
 	targetFolderDesc:
 		"Where notes of this category end up. Missing folders are created automatically on the first route.",
@@ -405,7 +407,7 @@ const en = {
 		'No deletion category is chosen (or the chosen one is disabled), so the handling below does nothing. Pick a category first.',
 	optionDeletionCategoryNone: "Not set",
 	deletionDescMark:
-		"Marks notes of this category and does not move them. The plugin never deletes files.",
+		"Marks notes of this category and does not move them (recommended). The plugin never deletes files.",
 	deletionDescMove:
 		"Moves notes of this category to its target folder ({folder}). The plugin moves files; it never deletes them.",
 	deletionDescIgnore: "Does nothing at all — the note stays where it is.",
@@ -420,8 +422,8 @@ const en = {
 		'After deleting, you can restore it with "Restore previous organization" under Organization.',
 	confirmDeleteCategory: "Delete category",
 	noticeCategoryDeleted: "Deleted category {key} {label}.",
-	optionDeletionMark: "Mark only, don't move (recommended)",
-	optionDeletionMove: "Move to that category's folder",
+	optionDeletionMark: "Mark only, don't move",
+	optionDeletionMove: "Move to its folder",
 	optionDeletionIgnore: "Do nothing at all",
 
 	sectionBlock: "In-note decision info",
@@ -722,8 +724,8 @@ const zh: Record<keyof typeof en, string> = {
 	presetMeta: "{count} 个分类 · → {folder}",
 	settingApplyMode: "应用方式",
 	applyModeDesc:
-		"替换会用预设覆盖现有分类（应用前自动存快照，可一键还原）；追加则保留现有分类，把预设排在后面。",
-	optionReplace: "替换现有分类（推荐）",
+		"替换（推荐）会用预设覆盖现有分类（应用前自动存快照，可一键还原）；追加则保留现有分类，把预设排在后面。",
+	optionReplace: "替换现有分类",
 	optionAppend: "追加为新分类",
 	ariaCreateFolders: "同时创建预设的文件夹",
 	applyCreateFoldersDesc: "开启后，应用预设时会一并创建缺失的文件夹。",
@@ -781,6 +783,7 @@ const zh: Record<keyof typeof en, string> = {
 	ariaCategoryName: "分类 {key} 的名称",
 	ariaEnableCategory: "启用 {key} {label}",
 	settingCategoryName: "分类名称",
+	categoryDisabledNote: "此分类已停用：启用后，下列设置才会参与判断。",
 	settingTargetFolder: "目标文件夹",
 	targetFolderDesc: "这条笔记最终被送到哪里。文件夹不存在时会在首次分流时自动创建。",
 	ariaPickFolder: "选择 {label} 的目标文件夹",
@@ -840,7 +843,7 @@ const zh: Record<keyof typeof en, string> = {
 	deletionCategoryDescNone:
 		"还没有指定删除类分类（或所选分类已停用），下面的删除处置不会生效。请先指定一个分类。",
 	optionDeletionCategoryNone: "未指定",
-	deletionDescMark: "只在该分类上做标记，不移动文件。插件不会删除文件。",
+	deletionDescMark: "只在该分类上做标记，不移动文件（推荐）。插件不会删除文件。",
 	deletionDescMove: "会把该分类的笔记移到它的目标文件夹（{folder}）。插件只移动文件，不会删除文件。",
 	deletionDescIgnore: "不做任何处理，笔记留在原处。",
 	deletionDescNone: "删除类分类未指定，此项暂不生效。",
@@ -852,7 +855,7 @@ const zh: Record<keyof typeof en, string> = {
 	deleteCategoryRestoreHint: "删除后可在「组织方式」里用「还原上一次组织方式」恢复。",
 	confirmDeleteCategory: "删除分类",
 	noticeCategoryDeleted: "已删除分类 {key} {label}。",
-	optionDeletionMark: "只标记，不移动（推荐）",
+	optionDeletionMark: "只标记，不移动",
 	optionDeletionMove: "移动到该分类的文件夹",
 	optionDeletionIgnore: "完全不处理",
 

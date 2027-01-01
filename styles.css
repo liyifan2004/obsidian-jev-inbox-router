@@ -18,6 +18,9 @@
 	--jev-text-ok: #0b6b3a;
 	--jev-text-warn: #8a4b00;
 	--jev-text-error: #b3261e;
+	/* 主操作 / 危险操作实心按钮：白字对比度分别 5.58:1 / 6.54:1（浅色） */
+	--jev-accent-cta: #6c56c4;
+	--jev-danger-cta: #b3261e;
 	/* callout 标题色（中性灰）。Obsidian 不提供 --color-accent-rgb 一类的 RGB 三元组，
 	   无法从主题强调色派生，故留一个可被主题覆盖的变量。固定单值无法两主题都过 4.5:1
 	   （见 contrast-audit.mjs [5]），所以按主题分别给值：
@@ -30,6 +33,7 @@ body.theme-dark {
 	--jev-text-ok: #4cc38a;
 	--jev-text-warn: #f0b429;
 	--jev-text-error: #ff7a7a;
+	--jev-accent-cta: var(--interactive-accent);
 	--jev-callout-rgb: 179, 188, 198;
 }
 
@@ -411,6 +415,7 @@ details.jev-route-block li {
 	line-height: 1.55;
 	color: var(--text-normal);
 	white-space: pre-wrap;
+	text-wrap: pretty;
 	user-select: text;
 	max-height: 8em;
 	overflow-y: auto;
@@ -715,6 +720,7 @@ details.jev-route-block li {
 	font-size: var(--font-ui-smaller);
 	line-height: 1.5;
 	color: var(--text-muted);
+	text-wrap: pretty;
 }
 
 .jev-picker-warning {
@@ -830,7 +836,8 @@ details.jev-route-block li {
 .jev-notice-hint {
 	margin-top: 2px;
 	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
+	/* Notice 底色任何主题都是深色，不能跟随 --text-muted（浅色主题下会变成深灰） */
+	color: rgba(255, 255, 255, 0.72);
 }
 
 /* 确认框里的后果清单 / 判据预览 */
@@ -947,6 +954,7 @@ details.jev-route-block li {
 .jev-settings code {
 	font-family: var(--font-monospace);
 	font-size: 0.95em;
+	white-space: nowrap;
 }
 
 .jev-inline-status {
@@ -984,7 +992,7 @@ details.jev-route-block li {
 /* 分类折叠行：统一栅格（chevron / 色点 / key / 名称 / 判据摘要 / 去向 / 启用） */
 .jev-cat-head {
 	display: grid;
-	grid-template-columns: 28px 8px 20px minmax(72px, 0.9fr) minmax(0, 1.5fr) minmax(64px, 0.8fr) auto;
+	grid-template-columns: 28px 8px 20px minmax(64px, 0.7fr) minmax(0, 1.2fr) minmax(78px, 1.1fr) auto;
 	align-items: center;
 	gap: 8px;
 	min-height: 44px;
@@ -1186,9 +1194,46 @@ details.jev-route-block li {
 	color: var(--text-muted);
 }
 
+.jev-settings .setting-item.jev-row-disabled .setting-item-control input,
+.jev-settings .setting-item.jev-row-disabled .setting-item-control textarea,
+.jev-settings .setting-item.jev-row-disabled .setting-item-control select,
+.jev-settings .setting-item.jev-row-disabled .setting-item-control button {
+	color: var(--text-muted);
+}
+
+/* 展开卡停用横幅：不看头部也知道这张卡当前不参与判断 */
+.jev-cat-disabled-note {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 8px;
+	padding: 6px 8px;
+	border-radius: var(--radius-s);
+	background: var(--background-primary);
+	color: var(--jev-text-warn);
+	font-size: var(--font-ui-smaller);
+	line-height: 1.45;
+}
+
+.jev-cat-disabled-icon {
+	display: inline-flex;
+	align-items: center;
+	flex: 0 0 auto;
+}
+
+.jev-cat-disabled-icon .svg-icon {
+	width: 14px;
+	height: 14px;
+}
+
+/* 文件夹选择器入口：与其它 text-input 同款，仅鼠标指针提示可点 */
+.jev-folder-input {
+	cursor: pointer;
+}
+
 /* 设置页标准行：select 与开关/输入框右缘对齐（去掉主题 dropdown 自带的外边距） */
 .jev-settings .setting-item-control select {
-	width: 164px;
+	width: 220px;
 	max-width: 100%;
 	margin-inline-end: 0;
 }
@@ -1661,6 +1706,48 @@ body.is-mobile .jev-cat-body .setting-item-control textarea {
 
 .jev-settings .setting-item-control button.extra-setting-button {
 	min-width: 44px;
+}
+
+/* 实心主按钮：浅色下用加深的强调色，白字 5.58:1（主题 accent #9873F7 仅 3.43:1） */
+.jev-modal button.mod-cta:not(.mod-destructive, .mod-warning),
+.jev-settings button.mod-cta:not(.mod-destructive, .mod-warning) {
+	background-color: var(--jev-accent-cta);
+	color: #fff;
+	border: 1px solid var(--jev-accent-cta);
+	box-shadow: none;
+}
+
+.jev-modal button.mod-cta:not(.mod-destructive, .mod-warning):hover,
+.jev-settings button.mod-cta:not(.mod-destructive, .mod-warning):hover {
+	background-color: color-mix(in srgb, var(--jev-accent-cta) 86%, black);
+}
+
+/* 实心危险按钮（中危确认 / 高危确认）：深红底白字 6.54:1（原 4.20:1） */
+.jev-modal button.mod-destructive.mod-cta,
+.jev-modal button.mod-warning.mod-cta {
+	background-color: var(--jev-danger-cta);
+	color: #fff;
+	border: 1px solid var(--jev-danger-cta);
+	box-shadow: none;
+}
+
+.jev-modal button.mod-destructive.mod-cta:hover,
+.jev-modal button.mod-warning.mod-cta:hover {
+	background-color: color-mix(in srgb, var(--jev-danger-cta) 86%, black);
+}
+
+/* 描边危险按钮（同名冲突「覆盖」等三选一）：用可读的主题红字 */
+.jev-modal button.mod-destructive:not(.mod-cta),
+.jev-modal button.mod-warning:not(.mod-cta) {
+	color: var(--jev-text-error);
+	background-color: transparent;
+	border: 1px solid var(--jev-text-error);
+	box-shadow: none;
+}
+
+.jev-modal button.mod-destructive:not(.mod-cta):hover,
+.jev-modal button.mod-warning:not(.mod-cta):hover {
+	background-color: color-mix(in srgb, var(--jev-text-error) 10%, transparent);
 }
 
 /* 禁用按钮：中性底 + --text-muted（不沿用强调色，对比度 ≥4.5:1） */
