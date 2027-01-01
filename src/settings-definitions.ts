@@ -29,6 +29,7 @@ export const SECTION_KEYS = {
 	organization: "sectionOrganization",
 	categories: "sectionCategories",
 	auto: "sectionAuto",
+	deletionGate: "sectionDeletionGate",
 	block: "sectionBlock",
 	statusBar: "sectionStatusBar",
 	maintenance: "sectionMaintenance",
@@ -80,7 +81,11 @@ export function deepCopy<T>(value: T): T {
 export interface SettingsBuilder {
 	readonly groups: SettingDefinitionItem[];
 	heading(key: SectionKey): void;
-	row(name: string, desc: string | undefined, build: (setting: Setting) => void): void;
+	row(
+		name: string,
+		desc: string | DocumentFragment | undefined,
+		build: (setting: Setting) => void
+	): void;
 	block(name: string, build: (container: HTMLElement) => void): void;
 	/** 在所有分组**之前**放一个顶层自定义块。 */
 	topBlock(name: string, build: (container: HTMLElement) => void, cls?: string): void;

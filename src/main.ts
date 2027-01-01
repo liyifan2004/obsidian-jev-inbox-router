@@ -1,4 +1,13 @@
-import { ConfirmationModal, Menu, Notice, Platform, Plugin, TFile } from "obsidian";
+import {
+	ConfirmationModal,
+	Menu,
+	Notice,
+	Platform,
+	Plugin,
+	TFile,
+	normalizePath,
+	setIcon,
+} from "obsidian";
 import { DEFAULT_SETTINGS } from "./constants";
 import { t } from "./i18n";
 import { hashContent, JevClient, JevError } from "./jev-client";
@@ -6,7 +15,11 @@ import {
 	CategoryPickerModal,
 	FolderPickerModal,
 	JevDecisionModal,
+	NotePickerModal,
+	buildFragment,
 	confirmAction,
+	showActionNotice,
+	showHintedNotice,
 } from "./modals";
 import { buildRouteBlock, upsertRouteBlock } from "./note-writer";
 import {
@@ -17,7 +30,12 @@ import {
 } from "./router";
 import { JevSettingTab } from "./settings-tab";
 import { normalizeSettings } from "./settings-normalize";
-import { normalizeFolder, statusViewForRoute, statusViewForSuggestion } from "./rules";
+import {
+	normalizeFolder,
+	resolveDeletionKey,
+	statusViewForRoute,
+	statusViewForSuggestion,
+} from "./rules";
 import type { CacheEntry, JevSettings, RouterDecision, UndoEntry } from "./types";
 
 interface PersistedData {
@@ -31,6 +49,12 @@ const MAX_UNDO_ENTRIES = 10;
 const MAX_UNDO_CONTENT = 20_000;
 
 type StatusKind = "ready" | "busy" | "ok" | "warn" | "error";
+
+/** Obsidian 未写进公开 d.ts 的内部入口：只做特性探测后调用。 */
+interface AppInternals {
+	setting?: { open?: () => void; openTabById?: (id: string) => void };
+	commands?: { listCommands?: () => void };
+}
 
 export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 	settings: JevSettings = DEFAULT_SETTINGS;
@@ -59,6 +83,10 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 	private lastResult: { result: RouteResult; file: TFile | null } | null = null;
 	/** 「删除类未配置」提示每个会话只说一次 */
 	private deletionWarningShown = false;
+	/** 状态栏当前点击后做什么：查看判断详情，还是去设置页（缺 Key 时） */
+	private statusAction: "decision" | "settings" = "decision";
+	/** 撤销栈清空的原因是否为「刚刚撤销完」（而不是从没分流过） */
+	private undoExhausted = false;
 
 	// ------------------------------------------------------------- 生命周期
 
@@ -163,14 +191,29 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 			const parts = conflictPath.split("/");
 			const name = parts.pop() ?? conflictPath;
 			const folder = parts.join("/");
+			const folderLabel = folder || t("vaultRoot");
+			const renamed = this.nextRenamedName(file, folder);
+			const body = buildFragment(
+				`${t("conflictMoveLine", { note: file.path, folder: folderLabel })}\n${t("conflictExistsLine", { name })}`,
+				(frag) => {
+					frag.createEl("p", {
+						text: t("conflictMoveLine", { note: file.path, folder: folderLabel }),
+					});
+					frag.createEl("p", { text: t("conflictExistsLine", { name }) });
+					frag.createEl("p", {
+						text: t("conflictRenameLine", { renamed }),
+					});
+					frag.createEl("p", {
+						text: t("conflictOverwriteLine", { name }),
+					});
+				}
+			);
 			new ConfirmationModal(this.app)
 				.addClass("jev-modal")
 				.setTitle(t("conflictTitle"))
-				.setContent(
-					t("conflictBody", { name, folder: folder || t("vaultRoot") })
-				)
+				.setContent(body)
 				// 取消在左；破坏性动作放最右
-				.addCancelButton(t("cancel"))
+				.addCancelButton(t("conflictCancel"))
 				.addButton((btn) =>
 					btn
 						.setButtonText(t("conflictRename"))
@@ -181,10 +224,10 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 						})
 				)
 				.addButton((btn) => {
-					btn.buttonEl.addClass("mod-warning");
 					return btn
 						.setButtonText(t("conflictOverwrite"))
 						.setDestructive()
+						.setIcon("trash-2")
 						.onClick(() => {
 							finish("overwrite");
 						});
@@ -194,6 +237,21 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				})
 				.open();
 		});
+	}
+
+	/** 与 router.moveFile 的改名规则一致：第一个没有被占用的「原名 N」 */
+	private nextRenamedName(file: TFile, folder: string): string {
+		const build = (suffix: string): string => {
+			const candidate = `${file.basename}${suffix}.${file.extension}`;
+			return normalizePath(folder ? `${folder}/${candidate}` : candidate);
+		};
+		for (let i = 1; i <= 100; i++) {
+			const candidate = build(` ${i}`);
+			if (!this.app.vault.getAbstractFileByPath(candidate)) {
+				return candidate.split("/").pop() ?? candidate;
+			}
+		}
+		return build(" 1").split("/").pop() ?? file.name;
 	}
 
 	/** RouterHost：「删除类」分类未配置或已停用时显式提醒（不静默放行、不静默拦截） */
@@ -209,6 +267,18 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 
 	clearCache(): void {
 		this.cacheMap.clear();
+		void this.saveSettings(this.settings);
+	}
+
+	/** 清空缓存前留一份快照：低危动作不弹确认框，而是在提示里给「撤销」。 */
+	cacheSnapshot(): Record<string, CacheEntry> {
+		const snapshot: Record<string, CacheEntry> = {};
+		for (const [key, value] of this.cacheMap) snapshot[key] = value;
+		return snapshot;
+	}
+
+	restoreCache(entries: Record<string, CacheEntry>): void {
+		this.cacheMap = new Map(Object.entries(entries));
 		void this.saveSettings(this.settings);
 	}
 
@@ -266,12 +336,11 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				// 状态栏主项是真控件：可聚焦、Enter/Space 可激活
 				this.statusEl.setAttribute("role", "button");
 				this.statusEl.setAttribute("tabindex", "0");
-				this.statusEl.setAttribute("aria-label", t("ariaShowDecision"));
-				this.statusEl.addEventListener("click", () => this.showLastDecision());
+				this.statusEl.addEventListener("click", () => this.activateStatus());
 				this.statusEl.addEventListener("keydown", (event) => {
 					if (event.key === "Enter" || event.key === " ") {
 						event.preventDefault();
-						this.showLastDecision();
+						this.activateStatus();
 					}
 				});
 			}
@@ -293,7 +362,48 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 		this.setupStatusBar();
 	}
 
-	private setStatus(kind: StatusKind, text: string, color?: string): void {
+	/** 就绪态的可见文字：自动分流开启时固定带后缀，直到关闭为止。 */
+	private idleStatusText(): string {
+		return this.settings.autoRouteEnabled ? t("statusIdleAutoRoute") : "JEV";
+	}
+
+	/** 状态栏点击 / 键盘激活：与当前可见文字对应的动作保持一致。 */
+	private activateStatus(): void {
+		if (this.statusAction === "settings") {
+			this.openPluginSettings();
+			return;
+		}
+		this.showLastDecision();
+	}
+
+	/** 打开本插件的设置页（通过 Obsidian 内部入口，做特性探测，失败时静默降级）。 */
+	private openPluginSettings(): void {
+		const internals = this.app as unknown as AppInternals;
+		try {
+			internals.setting?.open?.();
+			const id = this.manifest?.id;
+			if (id) internals.setting?.openTabById?.(id);
+		} catch {
+			// 内部入口不可用时不影响其它流程
+		}
+	}
+
+	/** 打开命令面板。 */
+	private openCommandPalette(): void {
+		const internals = this.app as unknown as AppInternals;
+		try {
+			internals.commands?.listCommands?.();
+		} catch {
+			// 内部入口不可用时不影响其它流程
+		}
+	}
+
+	private setStatus(
+		kind: StatusKind,
+		text: string,
+		color?: string,
+		options: { sticky?: boolean; action?: "decision" | "settings" } = {}
+	): void {
 		if (this.statusTimer !== null) {
 			window.clearTimeout(this.statusTimer);
 			this.statusTimer = null;
@@ -301,20 +411,38 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 		const el = this.statusEl;
 		if (!el) return;
 
-		el.removeClass("is-idle", "is-busy", "is-ok", "is-warn", "is-error");
+		const visible = kind === "ready" ? this.idleStatusText() : text;
+		this.statusAction = options.action ?? "decision";
+
+		el.removeClass("is-idle", "is-busy", "is-ok", "is-warn", "is-error", "is-autoroute");
 		el.addClass(`is-${kind}`);
 		if (kind === "ready") el.addClass("is-idle");
+		if (kind === "ready" && this.settings.autoRouteEnabled) el.addClass("is-autoroute");
 		el.empty();
+
+		// 可访问名与可见文字、点击行为同源（M14）
+		const actionText =
+			this.statusAction === "settings" ? t("ariaOpenSettings") : t("ariaShowDecision");
+		el.setAttribute("aria-label", `${visible} · ${actionText}`);
 
 		const dot = el.createSpan({ cls: "jev-dot jev-ink" });
 		// 分类色只写进 --jev-cat，由 CSS 按主题折算；未提供时用 :root 的中性默认值
 		if (color) dot.style.setProperty("--jev-cat", color);
-		// 就绪态只留「JEV」；结果态直接显示内容（不再有常驻「JEV ·」前缀）
-		el.createSpan({ cls: "jev-status-text", text: kind === "ready" ? "JEV" : text });
+		el.createSpan({ cls: "jev-status-text", text: visible });
 		el.createSpan({ cls: "jev-hint", text: t("statusHint") });
+		const hintIcon = el.createSpan({ cls: "jev-hint-icon" });
+		setIcon(hintIcon, "chevron-up");
 
-		if ((kind === "ok" || kind === "warn" || kind === "error") && this.settings.statusBarClearMs > 0) {
-			this.statusTimer = window.setTimeout(() => this.setStatus("ready", t("statusReady")), this.settings.statusBarClearMs);
+		// 缺 Key 这类持续状态不参与自动复位；一次性结果才复位
+		if (
+			!options.sticky &&
+			(kind === "ok" || kind === "warn" || kind === "error") &&
+			this.settings.statusBarClearMs > 0
+		) {
+			this.statusTimer = window.setTimeout(
+				() => this.setStatus("ready", t("statusReady")),
+				this.settings.statusBarClearMs
+			);
 		}
 	}
 
@@ -495,6 +623,7 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 	// ---------------------------------------------------------------- 命令
 
 	private registerCommands(): void {
+		// 只读 / 建议类排前面；会立刻动文件的命令靠后
 		this.addCommand({
 			id: "route-current-note",
 			name: t("cmdRouteSuggest"),
@@ -502,17 +631,6 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				const file = this.activeMarkdownFile();
 				if (!file) return false;
 				if (!checking) void this.runRoute(file, { force: true, suggest: true });
-				return true;
-			},
-		});
-
-		this.addCommand({
-			id: "route-current-note-move",
-			name: t("cmdRouteMove"),
-			checkCallback: (checking) => {
-				const file = this.activeMarkdownFile();
-				if (!file) return false;
-				if (!checking) void this.runRoute(file, { force: true, suggest: false });
 				return true;
 			},
 		});
@@ -529,9 +647,64 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 		});
 
 		this.addCommand({
+			id: "route-current-note-move",
+			name: t("cmdRouteMove"),
+			checkCallback: (checking) => {
+				const file = this.activeMarkdownFile();
+				if (!file) return false;
+				if (!checking) void this.runRoute(file, { force: true, suggest: false });
+				return true;
+			},
+		});
+
+		this.addCommand({
 			id: "scan-inbox",
 			name: t("cmdScanInbox"),
 			callback: () => void this.scanInbox(),
+		});
+
+		this.addCommand({
+			id: "show-last-decision",
+			name: t("cmdShowDecision"),
+			callback: () => this.showLastDecision(),
+		});
+
+		// 不依赖当前活动笔记的兜底入口：没有活动笔记时挑一篇再判断
+		this.addCommand({
+			id: "pick-note-and-judge",
+			name: t("cmdPickNote"),
+			callback: () => {
+				const active = this.activeMarkdownFile();
+				if (active) {
+					void this.runRoute(active, { force: true, suggest: true });
+					return;
+				}
+				new NotePickerModal(
+					this.app,
+					this.app.vault.getMarkdownFiles(),
+					(file) => void this.runRoute(file, { force: true, suggest: true })
+				).open();
+			},
+		});
+
+		this.addCommand({
+			id: "enable-auto-route",
+			name: t("cmdEnableAutoRoute"),
+			checkCallback: (checking) => {
+				if (this.settings.autoRouteEnabled) return false;
+				if (!checking) void this.setAutoRoute(true);
+				return true;
+			},
+		});
+
+		this.addCommand({
+			id: "disable-auto-route",
+			name: t("cmdDisableAutoRoute"),
+			checkCallback: (checking) => {
+				if (!this.settings.autoRouteEnabled) return false;
+				if (!checking) void this.setAutoRoute(false);
+				return true;
+			},
 		});
 
 		this.addCommand({
@@ -549,26 +722,27 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 			name: t("cmdUndoLast"),
 			callback: () => void this.undoLast(),
 		});
+	}
 
-		this.addCommand({
-			id: "show-last-decision",
-			name: t("cmdShowDecision"),
-			callback: () => this.showLastDecision(),
-		});
-
-		this.addCommand({
-			id: "toggle-auto-route",
-			name: t("cmdToggleAutoRoute"),
-			callback: async () => {
-				this.settings.autoRouteEnabled = !this.settings.autoRouteEnabled;
-				await this.persist();
-				new Notice(this.settings.autoRouteEnabled ? t("noticeAutoRouteOn") : t("noticeAutoRouteOff"));
-				this.setStatus(
-					this.settings.autoRouteEnabled ? "ok" : "ready",
-					this.settings.autoRouteEnabled ? t("statusAutoRouteOn") : t("statusAutoRouteOff")
-				);
-			},
-		});
+	/** 自动分流开关：持久状态栏指示 + 带后果与关闭出口的通知。 */
+	private async setAutoRoute(enabled: boolean): Promise<void> {
+		this.settings.autoRouteEnabled = enabled;
+		await this.persist();
+		this.setStatus("ready", t("statusReady"));
+		if (enabled) {
+			const folders =
+				this.settings.watchScope === "vault"
+					? t("optionWatchVault")
+					: this.settings.indexFolder || t("vaultRoot");
+			showActionNotice(
+				t("noticeAutoRouteOn", { folders }),
+				t("noticeAutoRouteOnAction"),
+				() => void this.setAutoRoute(false),
+				8000
+			);
+		} else {
+			new Notice(t("noticeAutoRouteOff"));
+		}
 	}
 
 	private registerMenus(): void {
@@ -674,8 +848,14 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 		if (this.busy.has(file.path)) return null;
 
 		if (!this.settings.apiKey.trim()) {
-			this.setStatus("error", t("statusMissingKey"));
-			new Notice(t("noticeMissingKey"), 8000);
+			// 缺 Key 是持续状态：不参与 12 秒复位，点击直接去设置页
+			this.setStatus("error", t("statusMissingKey"), undefined, {
+				sticky: true,
+				action: "settings",
+			});
+			showActionNotice(t("noticeMissingKey"), t("noticeOpenSettings"), () =>
+				this.openPluginSettings()
+			);
 			return null;
 		}
 
@@ -989,7 +1169,14 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 		}
 
 		if (files.length === 0) {
-			new Notice(t("noticeInboxEmpty", { folders: folders.join(" / ") }), 6000);
+			showActionNotice(
+				t("noticeInboxEmpty", {
+					folders: folders.map((f) => f || t("vaultRoot")).join(" / "),
+					minChars: this.settings.minChars,
+				}),
+				t("noticeInboxEmptyAction"),
+				() => this.openPluginSettings()
+			);
 			return;
 		}
 
@@ -1055,13 +1242,21 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 	private async undoLast(): Promise<void> {
 		const entry = this.undoStack[this.undoStack.length - 1];
 		if (!entry) {
-			new Notice(t("noticeNothingToUndo"), 6000);
+			// 区分「从没分流过」与「最近几条都撤销完了」，并写明保留条数
+			const exhausted = this.undoExhausted === true;
+			showHintedNotice(
+				exhausted
+					? t("noticeNothingToUndoExhausted", { max: MAX_UNDO_ENTRIES })
+					: t("noticeNothingToUndoEmpty"),
+				t("noticeNothingToUndoHint", { max: MAX_UNDO_ENTRIES })
+			);
 			return;
 		}
 		this.suppressUntil = Date.now() + 4000;
 		const outcome = await this.router.undo(entry);
 		if (outcome.ok) {
 			this.undoStack.pop();
+			this.undoExhausted = true;
 			new Notice(
 				outcome.content === "skipped"
 					? t("noticeUndoneKeptEdits", { path: entry.path, previousPath: entry.previousPath })
@@ -1099,7 +1294,12 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 
 	showLastDecision(): void {
 		if (!this.lastResult) {
-			new Notice(t("noticeNoDecisionYet"), 5000);
+			showActionNotice(
+				t("noticeNoDecisionYet"),
+				t("noticeOpenCommandPalette"),
+				() => this.openCommandPalette(),
+				8000
+			);
 			return;
 		}
 		this.showDecisionModal(this.lastResult.result);
@@ -1118,9 +1318,14 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				},
 				pickOther: () => {
 					if (!file) return;
-					new CategoryPickerModal(this.app, this.settings.categories, (key) => {
-						const category = this.settings.categories.find((c) => c.key === key);
-						if (category) void this.moveFileTo(file, category.folder);
+					new CategoryPickerModal(this.app, this.settings.categories, {
+						currentKey: result.decision.categoryKey,
+						deletionKey: resolveDeletionKey(this.settings),
+						onChoose: (key) => {
+							const category = this.settings.categories.find((c) => c.key === key);
+							if (category) void this.moveFileTo(file, category.folder);
+						},
+						onOpenSettings: () => this.openPluginSettings(),
 					}).open();
 				},
 				reroute: async () => {
@@ -1129,10 +1334,20 @@ export default class JevInboxRouterPlugin extends Plugin implements RouterHost {
 				},
 				removeBlock: async () => {
 					if (!file) return;
+					const noteName = file.path;
+					const body = buildFragment(
+						t("removeBlockBody", { name: noteName }),
+						(frag) => {
+							frag.createEl("p", {
+								text: t("removeBlockBody", { name: noteName }),
+							});
+						}
+					);
 					confirmAction(this.app, {
 						title: t("removeBlockTitle"),
-						body: t("removeBlockBody"),
+						body,
 						confirmText: t("confirmRemoveBlock"),
+						confirmIcon: "trash-2",
 						onConfirm: async () => {
 							const current = this.app.vault.getAbstractFileByPath(file.path);
 							if (!(current instanceof TFile)) {
